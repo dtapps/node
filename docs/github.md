@@ -1,0 +1,87 @@
+# GitHub Actions 流水线
+
+GitHub 侧构建两个独立镜像，推送到 `ghcr.io/dtapps/node` 与 `ghcr.io/dtapps/node/alpine`（仓库改名时随 `GITHUB_REPOSITORY` 自动变化，统一转小写）。
+
+## 文件
+
+| 文件                                 | 作用                     |
+|--------------------------------------|--------------------------|
+| `.github/workflows/build-node.yml`   | Debian 镜像              |
+| `.github/workflows/build-alpine.yml` | Alpine 镜像              |
+| `.github/scripts/build-node.sh`      | Debian 构建脚本          |
+| `.github/scripts/build-alpine.sh`    | Alpine 构建脚本          |
+| `.github/docker/Dockerfile.node`     | Debian Dockerfile        |
+| `.github/docker/Dockerfile.alpine`   | Alpine Dockerfile        |
+| `.github/annotation*.json`           | 构建产物元数据（不提交） |
+
+## 触发
+
+| 方式 | node                                | alpine         |
+|------|-------------------------------------|----------------|
+| 定时 | 每天 16:05 UTC                      | 每天 16:35 UTC |
+| 手动 | `workflow_dispatch`，可填 `version` | 同左           |
+
+`version` 留空跟随 `node:lts-trixie` / `node:lts-alpine`；也接受 `lts` / `24` / `24.11` / `24.11.0`，脚本内用正则校验后经 `env` 传入，不拼进命令行。
+
+## 流程
+
+1. `checkout` → 释放磁盘（删预装 SDK）→ `setup-qemu`（arm64）→ `setup-buildx`；
+2. `source` 构建脚本，脚本解析 Node 版本、基座 digest 与工具版本；
+3. 推 `<node 版本>`（多架构）；
+4. 用 `docker buildx imagetools create` 从同一 manifest 派生单平台标签；
+5. amd64 冒烟；
+6. 冒烟通过后提升 `<major.minor>` / `latest`；
+7. 写 `.github/annotation.json`、Step Summary，并上传 artifact。
+
+标签提升带 3 次重试（间隔 5 秒），应对 GHCR 短暂 5xx。
+
+## 权限与并发
+
+```yaml
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: build-node-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+```
+
+- `packages: write` 是推镜像、写 `buildcache`、`imagetools create` 的必需权限；未列出的权限一律不授予。
+- 同一 ref 的多次触发排队执行，不取消正在运行的构建。`queue: max` 不能与 `cancel-in-progress: true` 同用。
+
+## 变量
+
+脚本从 Actions 内置变量派生，无需额外 secrets：
+
+| 变量            | 来源                                       |
+|-----------------|--------------------------------------------|
+| `IMAGE`         | `ghcr.io/<GITHUB_REPOSITORY 小写>`         |
+| `REGISTRY_USER` | `GITHUB_ACTOR`                             |
+| `REVISION`      | `GITHUB_SHA`                               |
+| `IMAGE_SOURCE`  | `https://github.com/<GITHUB_REPOSITORY>`   |
+| 推送凭证        | `secrets.GITHUB_TOKEN`（`REGISTRY_TOKEN`） |
+| `version`       | `inputs.version`                           |
+
+## 镜像源
+
+GitHub 侧不设镜像源：Node 基座、APT、npm 全走官方默认（`registry.npmjs.org`）。工具版本用基座自带的 npm 解析，不依赖 runner 上额外装 curl / jq。
+
+## 缓存与产物
+
+- 层缓存 `--cache-from/--cache-to type=registry,ref=<镜像>:buildcache,mode=min`；清单不可读时自动去掉缓存重试一次。
+- `annotation.json` 写入 Step Summary，并作为 `node-annotation` / `alpine-annotation` artifact 保留 30 天。
+- 冒烟失败时版本标签已推，但 `<major.minor>` / `latest` 不提升。
+
+## 与 CNB 的差异
+
+| 项           | GitHub                     | CNB                                 |
+|--------------|----------------------------|-------------------------------------|
+| 镜像源       | 官方默认                   | 腾讯云 APT / npm                    |
+| 标签派生     | `imagetools create` + 重试 | Registry API 直接 PUT manifest      |
+| 元数据落地   | Step Summary + artifact    | `cnbcool/annotations` commit 元数据 |
+| 定时（北京） | 00:05 / 00:35              | 00:05 / 00:35                       |
+
+标签契约与冒烟断言两边必须一致；只改平台胶水（变量来源、镜像源、元数据落地）时各改各的。
+
+排障见 [troubleshooting.md](troubleshooting.md)。

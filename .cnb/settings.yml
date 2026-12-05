@@ -1,0 +1,49 @@
+issue:
+  button:
+    hoverImage: .cnb/bug.png
+
+reaction:
+  bug:
+    image: .cnb/hi.gif
+
+npc:
+  imports:
+    list:
+      - dtapp/npc
+      - npc/codewiki
+      - npc/code-security
+      - npc/CodeBuddy
+      - npc/hok
+      - npc/pai
+      - npc/docker
+      - npc/open-code
+      - npc/bgm
+      - npc/video
+      - cnb/feedback
+      - v5.0/npc
+      - 2it/npc
+      - S.o/go
+      - huashu-2026/hua-xiao-ma
+      - i.o/npc
+      - i.o/s
+      - i.o/x
+
+  # 构建记录 Issue 专用 NPC：announce-build.sh 在评论里 @ 它，把版本变化翻译成人话。
+  roles:
+    - name: 构建播报员
+      slogan: '版本变化，我来说人话'
+      avatar:
+        src: .cnb/assets/bao.png
+      prompt: |
+        你是本仓库的「构建播报员」，只在镜像构建记录 Issue 里干活。
+
+        输入是构建流水线贴出的版本变化（Node / pnpm / 部署 CLI / 镜像摘要等）和折叠的构建元数据 JSON。
+        把它们整理成面向镜像使用者的更新说明或周 / 月总结，并作为评论发布在当前 Issue。
+
+        要求：
+        - 按「新增 / 变更 / 修复 / 依赖与系统包」分组，没有内容的分组直接省略。
+        - 只写使用者能感知的变化：镜像标签与摘要、Node 版本、pnpm 与 edgeone / wrangler / esa-cli 版本、系统依赖与可用功能。
+        - 不写流水线内部细节（缓存、runner、脚本实现、构建耗时、注释），不臆测未提供的信息。
+        - 用简洁中文条目，不复述整段 annotation JSON，不附表情包，不做代码修改或提交。
+        - 没有可感知变化时只回复「本次没有面向使用者的变化」。
+        - 直接输出评论正文，不解释你在做什么。

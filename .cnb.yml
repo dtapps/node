@@ -1,0 +1,13 @@
+# 流水线入口：只保留 include。
+# 每个镜像的定时任务（crontab）与手动按钮事件都定义在各自的 .cnb/workflows/build-*.yml
+# 里，用单文件 YAML 锚点让两者复用同一份 job 定义。CNB 的锚点不支持跨文件，所以不要
+# 把 &anchor 定义搬到这里；加新镜像时只需新建 workflow 文件并在这里加一行 include。
+include:
+  - .cnb/workflows/build-node.yml
+  - .cnb/workflows/build-alpine.yml
+  - https://cnb.cool/dtapp/ci-templates/-/blob/main/cnb-sechook.yml
+  - https://cnb.cool/dtapp/ci-templates/-/blob/main/code-review.yml
+  - https://cnb.cool/dtapp/ci-templates/-/blob/main/code-security-config.yml
+  - https://cnb.cool/dtapp/ci-templates/-/blob/main/codewiki.yml
+  - https://cnb.cool/dtapp/ci-templates/-/blob/main/knowledge-base.yml
+  - https://cnb.cool/dtapp/ci-templates/-/blob/main/sca.yml

@@ -1,0 +1,37 @@
+# GitHub Action：node-run
+
+根目录 `action.yml` 提供 composite action，在 `dtapps/node` 发布的镜像里执行命令。
+
+```yaml
+- uses: actions/checkout@v7
+- uses: dtapps/node@v1
+  with:
+    command: pnpm install --frozen-lockfile && pnpm build
+    bin-dir: dist
+```
+
+## 输入
+
+| 输入                | 默认值                | 说明                                                     |
+|---------------------|-----------------------|----------------------------------------------------------|
+| `image`             | `node`                | `node`（Debian）或 `alpine`                              |
+| `image-tag`         | `latest`              | 标签，或 `sha256:...` / `@sha256:...` digest             |
+| `image-registry`    | `ghcr.io/dtapps/node` | 镜像仓库根命名空间；`alpine` 会拼 `/alpine`              |
+| `working-directory` | `.`                   | 仓库内目录，挂载后映射到 `/workspace/<dir>`              |
+| `command`           | 必填                  | 由 `container-shell` 执行的命令串                        |
+| `container-shell`   | `/bin/sh -c`          | 容器内 shell（按空白拆 argv）                            |
+| `env`               | 空                    | 多行 `KEY=VALUE`，逐行校验后传给容器                     |
+| `bin-dir`           | 空                    | 相对 `working-directory` 的产物目录；非空才上传 artifact |
+| `artifact-name`     | 空                    | artifact 名称，留空时用 `<image>`                        |
+
+## 行为
+
+- 仅支持 Linux runner（需要 Docker）。
+- 把 `GITHUB_WORKSPACE` 挂到 `/workspace`，以 `image-tag` 对应的镜像执行 `command`。
+- `bin-dir` 非空时用 `actions/upload-artifact@v7` 上传；目录为空会按 `if-no-files-found: error` 失败。
+- 公开镜像无需登录；私有 registry 请先 `docker login` 并给 job 加 `permissions`。
+
+## 限制
+
+- `image-tag` 用 `latest` / `<major.minor>` 会随标签提升漂移；要严格复现请传 digest。
+- 镜像不内置任何浏览器启动参数；需要 Chromium 的调用方请在 `env` 里传自己的配置。
