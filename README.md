@@ -61,14 +61,14 @@ FROM ghcr.io/dtapps/node:latest
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: dtapps/node@v1
+- uses: dtapps/node@main
   with:
     image: node            # 或 alpine
     command: pnpm install && pnpm build
     bin-dir: dist          # 非空才上传 artifact
 ```
 
-`action.yml` 的输入见 [docs/common/action.md](docs/common/action.md)。
+`action.yml` 的输入见 [docs/common/action.md](docs/common/action.md)，可直接抄的示例在 [.github/examples/node-run/](.github/examples/node-run/)。
 
 ## 标签
 
@@ -107,6 +107,7 @@ latest                      latest
 │   ├── build-alpine.yml                # GitHub：定时构建 node/alpine
 │   ├── renovate.yml                    # Renovate 备用依赖更新
 │   └── sync-labels.yml                 # 同步 dependabot 标签
+├── examples/                           # 第三方仓库可直接抄的 workflow 示例（node-run）
 ├── dependabot.yml                      # GitHub Actions 与 Docker 镜像依赖更新
 └── renovate.json5                      # Renovate 配置（备用）
 action.yml                              # node-run composite action

@@ -1,0 +1,27 @@
+# 示例：把镜像固定到 digest —— 可复现构建
+# latest / <major.minor> 每天可能被同名覆盖；digest 永不漂移。
+# digest 从构建元数据里取（annotation 的 node_digest，见 docs/common/images-and-tags.md）
+name: build-digest-pinned
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v7
+
+      - name: 在固定 digest 的镜像里构建
+        uses: dtapps/node@main
+        with:
+          # 下面的 digest 只是占位，换成自己记录的真实值：sha256: + 64 位十六进制
+          image-tag: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          command: npm ci && npm run build
+          bin-dir: dist

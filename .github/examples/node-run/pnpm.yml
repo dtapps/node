@@ -1,0 +1,29 @@
+# 示例：pnpm 项目 —— 镜像自带 pnpm，不需要 setup-node / corepack
+# 环境变量走 env 输入：多行 KEY=VALUE，逐行校验后以 --env 传进容器
+name: build-pnpm
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v7
+
+      - name: 在 node 镜像里构建
+        uses: dtapps/node@main
+        with:
+          command: pnpm install --frozen-lockfile && pnpm build
+          env: |
+            NODE_ENV=production
+            NODE_OPTIONS=--max-old-space-size=4096
+            # 私有源 token 也这样传；配合仓库里的 .npmrc / .yarnrc 使用
+            NPM_TOKEN=${{ secrets.NPM_TOKEN }}
+          bin-dir: dist

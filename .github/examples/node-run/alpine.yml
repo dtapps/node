@@ -1,0 +1,26 @@
+# 示例：Alpine 版镜像（musl）—— 默认容器 shell 就是 /bin/sh -c，不用改
+# 镜像里没有编译链：原生模块（node-gyp）要么用预编译包，要么自己装 build-base
+name: build-alpine
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v7
+
+      - name: 在 node/alpine 镜像里构建
+        uses: dtapps/node@main
+        with:
+          # alpine 对应 ghcr.io/dtapps/node/alpine
+          image: alpine
+          command: npm ci && npm run build
+          bin-dir: dist

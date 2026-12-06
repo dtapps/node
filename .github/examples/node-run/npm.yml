@@ -1,0 +1,29 @@
+# 示例：最简用法 —— npm 项目构建，产物用 artifact 取回
+# 本仓库自测时把 uses 改成 ./（前面要有 actions/checkout）
+name: build-npm
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # 只有 Linux runner 能跑 linux 容器（macOS / Windows 没有 Docker）
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v7
+
+      - name: 在 node 镜像里构建
+        uses: dtapps/node@main
+        with:
+          # 镜像：node = Debian（默认）；command 由 /bin/sh -c 执行
+          command: npm ci && npm run build
+          # bin-dir 非空才上传 artifact（相对仓库根），目录为空会按
+          # if-no-files-found: error 失败
+          bin-dir: dist
+          artifact-name: dist

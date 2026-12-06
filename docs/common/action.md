@@ -4,11 +4,13 @@
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: dtapps/node@v1
+- uses: dtapps/node@main
   with:
     command: pnpm install --frozen-lockfile && pnpm build
     bin-dir: dist
 ```
+
+可直接抄的完整示例在 [`.github/examples/node-run/`](../../.github/examples/node-run/)：npm / pnpm / Alpine / monorepo 子目录 / digest 固定版本 / wrangler 部署。
 
 ## 输入
 
