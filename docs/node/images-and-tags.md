@@ -10,7 +10,7 @@
 | `<node 版本>-linux-amd64` | `24.11.0-linux-amd64` | 单平台镜像                         |
 | `<node 版本>-linux-arm64` | `24.11.0-linux-arm64` | 单平台镜像                         |
 
-提升顺序：先推 `<node 版本>`，冒烟通过后才提升 `<major.minor>` 与 `latest`。派生标签与提升都来自同一份 manifest，不会出现 digest 不一致。
+提升顺序：两个原生构建分别直推 `<node 版本>-linux-amd64` / `-linux-arm64`，合并成 `<node 版本>`；冒烟通过后才提升 `<major.minor>` 与 `latest`。提升与合并都基于同一份 manifest，不会出现 digest 不一致。
 
 `buildcache-amd64` / `buildcache-arm64` 是缓存清单，不是可运行镜像。
 

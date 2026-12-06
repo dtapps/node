@@ -32,17 +32,17 @@ CNB 侧构建两个独立镜像，推送到 `docker.cnb.cool/dtapp/node` 与 `do
 
 ## 流程
 
-两条流水线流程相同，只是路径与镜像名不同：
+两个镜像流程相同，只是路径与镜像名不同。每次事件并行启动三条 pipeline：
 
-1. 校验 `version`，从 Dockerfile 读 `NODE_VERSION` / 基础发行版；
-2. 在基座容器里取实际 Node 版本（`node -v`）与基座 digest；
-3. 从 Dockerfile 读 npm registry，在基座容器里用 `npm view <pkg> version` 解析 pnpm / edgeone / wrangler / esa-cli 版本（失败回退 `latest`）；
-4. `docker buildx build` 构建 `linux/amd64,linux/arm64` 并推送 `<node 版本>`；
-5. 用 Registry API 从同一 manifest 派生 `<node 版本>-linux-{amd64,arm64}`；
-6. 在 amd64 上冒烟；
-7. 冒烟通过后提升 `<major.minor>` 与 `latest`；
-8. 写 `.cnb/annotation*.json`，由 `cnbcool/annotations` 写成 commit 元数据；
-9. `NPC_ENABLED=true` 时更新构建记录 Issue。
+1. **build amd64**（`cnb:arch:amd64`）与 **build arm64**（`cnb:arch:arm64:v8`）各自原生构建：校验 `version`，从 Dockerfile 读基座，在基座容器里取实际 Node 版本与基座 digest、解析 pnpm / edgeone / wrangler / esa-cli 版本（失败回退 `latest`），再 `docker buildx build --platform linux/<arch>` 推 `<node 版本>-linux-<arch>`；
+2. 两个 build pipeline 成功后分别 `cnb:resolve` 一个 key；
+3. **merge**（`cnb:arch:amd64`）用两个 `cnb:await` 等 key 就绪，把两个单架构 index 的 `manifests` 拼成多架构 `<node 版本>`；
+4. 在 amd64 上冒烟；
+5. 冒烟通过后提升 `<major.minor>` 与 `latest`；
+6. 写 `.cnb/annotation*.json`，由 `cnbcool/annotations` 写成 commit 元数据；
+7. `NPC_ENABLED=true` 时更新构建记录 Issue。
+
+任一架构构建失败时对应的 `resolve` 不会执行，死锁检测会让 merge 直接失败，`latest` 不会被提升。
 
 两个镜像都直接 `FROM` 官方镜像，互不依赖，不需要等待另一个先完成。
 
@@ -52,13 +52,14 @@ CNB 制品库不支持把镜像清单当 blob 读，`docker buildx imagetools cr
 
 1. 用 Basic 凭证向 `https://<registry>/v2/` 拿 `WWW-Authenticate` 挑战，换 Bearer token；
 2. `GET /v2/<repo>/manifests/<源 tag 或 digest>` 取清单原文；
-3. `PUT /v2/<repo>/manifests/<目标 tag>` 写回去，并校验返回的 digest 与源一致。
+3. merge 时把两个单架构 index 的 `manifests` 数组拼成新 index，`PUT` 成 `<node 版本>`；
+4. 提升 `<major.minor>` / `latest` 时把 `<node 版本>` 的清单原文 `PUT` 到目标 tag，并校验返回的 digest 与源一致。
 
 源和目标同仓库时层 blob 已在制品库里，不触发复制。
 
 ## 缓存
 
-- `--cache-from/--cache-to type=registry,ref=<镜像>:buildcache,mode=min`。
+- `--cache-from/--cache-to type=registry,ref=<镜像>:buildcache-<arch>,mode=min`，按架构分开。
 - 缓存键跟着解析出的工具版本 + 基座 digest 走。
 - 缓存清单读不到时自动去掉缓存重试一次。
 - 手动触发时设 `CACHE=off` 可全量重建（接受 `on` / `off`）。

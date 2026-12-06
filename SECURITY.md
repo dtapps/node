@@ -14,7 +14,7 @@
 | `<node 版本>`（如 `24.11.0`）     | 版本标签：每次构建推送，同名标签每天可能被覆盖 |
 | `<major.minor>`（如 `24.11`）     | 该 minor 的最新一次成功构建                    |
 | `latest`                          | 最近一次成功构建                               |
-| `<node 版本>-linux-{amd64,arm64}` | 单平台标签，从同一份 manifest 派生             |
+| `<node 版本>-linux-{amd64,arm64}` | 单平台标签，由对应架构的原生构建直接推送       |
 
 两个镜像的标签合同相同，但彼此独立：都直接 `FROM` 官方镜像，不存在谁等谁的构建顺序。`<major.minor>` / `latest` 只在本镜像冒烟通过后才提升。
 
@@ -60,7 +60,7 @@ GitHub 侧直连官方站，APT / APK / npm 用默认源；CNB 侧 APT / APK / n
   - `node`：`.cnb/annotation.json` / `.github/annotation.json`，含 `node_digest`、`node_size`、`node_version`、`base_image`、`base_digest`、`apt_versions`、`pnpm_version`、`edgeone_version`、`wrangler_version`、`esa_cli_version`、`tools`、`built_at`、`revision`。
   - `node/alpine`：`.cnb/annotation-alpine.json` / `.github/annotation-alpine.json`，含 `alpine_digest`、`alpine_size`、`node_version`、`base_image`、`base_digest`、`apk_versions`、同名工具版本字段与 `built_at`。
 - 标签会随重建前移，不能作为固定点；也不承诺「同样的命令每次都产出相同的字节」。
-- 构建启用 buildx 层缓存（CNB：`<镜像>:buildcache`；GitHub：`<镜像>:buildcache-{amd64,arm64}`），缓存键跟着「解析出的工具版本 + 基座 digest」走：上游没发新版才命中。需要干净的全量重建时设 `CACHE=off`。
+- 构建启用 buildx 层缓存（CNB / GitHub：`<镜像>:buildcache-{amd64,arm64}`），缓存键跟着「解析出的工具版本 + 基座 digest」走：上游没发新版才命中。需要干净的全量重建时设 `CACHE=off`。
 
 ## 已知取舍
 

@@ -39,14 +39,13 @@ docker run --rm node:local sh -c '
 | CNB    | 每天 00:05（Asia/Shanghai） | 按钮 `web_trigger_build_node` | `.cnb/workflows/build-node.yml`    |
 | GitHub | 每天 00:05（UTC）           | `workflow_dispatch`           | `.github/workflows/build-node.yml` |
 
-CNB 在单个 amd64 Runner 上用 buildx 跨架构构建；GitHub 在原生 amd64 / arm64 Runner 上各构建一个架构，再合并清单。最终流程一致：
+CNB 与 GitHub 一样，在原生 amd64 / arm64 Runner 上各构建一个架构，再合并清单。最终流程一致：
 
-1. 在基座容器里解析真实 Node 版本、基座 digest 与工具版本；
-2. 推 `<node 版本>`（同名标签每天覆盖）；
-3. 从同一 manifest 派生 `<node 版本>-linux-{amd64,arm64}`；
-4. 在 amd64 上冒烟；
-5. 冒烟通过后才提升 `<major.minor>` / `latest`；
-6. 写元数据。
+1. 各自在基座容器里解析真实 Node 版本、基座 digest 与工具版本，构建并推 `<node 版本>-linux-<arch>`；
+2. 合并两个单架构清单为 `<node 版本>`（同名标签每天覆盖）；
+3. 在 amd64 上冒烟；
+4. 冒烟通过后才提升 `<major.minor>` / `latest`；
+5. 写元数据。
 
 ## 缓存
 

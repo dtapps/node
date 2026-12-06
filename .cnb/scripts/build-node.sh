@@ -1,9 +1,12 @@
 #!/bin/sh
 # ===================================================================
-# CNB 专用（build-node 流水线）：多架构（linux/amd64 + linux/arm64）
-# 构建并推送 node 基础镜像：
+# CNB 专用（build-node 流水线）：两阶段构建 node 基础镜像
 #
-#   <registry>/<repo>  → node（Debian trixie）
+#   STAGE=build  → 在原生 Runner（cnb:arch:amd64 / cnb:arch:arm64:v8）上
+#                  构建并推送单架构镜像：
+#                    <registry>/<repo>:<node 版本>-linux-<arch>
+#   STAGE=merge  → 合并 amd64 / arm64 清单为 <registry>/<repo>:<node 版本>，
+#                  冒烟、提升 <major.minor> / latest、写元数据
 #
 # node/alpine 是独立的 <registry>/<repo>/alpine，由 build-alpine 流水线负责。
 # 两个镜像都直接 FROM 官方 node 镜像，彼此独立、无构建先后依赖。
@@ -16,7 +19,8 @@
 #   1. 镜像名从 CNB_DOCKER_REGISTRY + CNB_REPO_SLUG_LOWERCASE 派生；
 #   2. npm 走腾讯云 registry（Dockerfile 内配置）；
 #   3. 元数据写 .cnb/annotation.json，并通过 ##[set-output] 输出变量；
-#   4. 多一层自检：脚本被 imports 改写时立刻停下。
+#   4. 可变标签用 Registry API 直接 PUT 清单（CNB 制品库不支持 imagetools create）；
+#   5. 多一层自检：脚本被 imports 改写时立刻停下。
 #
 # 设计约束（与 GitHub 侧一致）：
 #   1. 基座跟随上游：Dockerfile 的 NODE_VERSION 默认 lts（node:lts-trixie 浮动标签，
@@ -29,7 +33,8 @@
 #      缓存键永远不变，层会一直命中第一次构建的产物，工具再也不升级。
 #      所以构建前先在基础镜像里把 latest 解析成具体版本号，
 #      再以 --build-arg 传入：上游没发新版就全命中（只拉基座 + 冒烟），
-#      发新版才重建对应那一层。缓存本身走 <镜像>:buildcache（跨节点）。
+#      发新版才重建对应那一层。缓存本身按架构走
+#      <镜像>:buildcache-{amd64,arm64}（跨节点）。
 #      CACHE=off 可关闭缓存并强制全量重建。
 #
 # 依赖：docker buildx（CNB services: docker 自带）、jq 可选（体积精确求和）。
@@ -41,11 +46,12 @@ set -eu
 # 路径写死，不从环境变量读：imports 处理曾把 ${...} 改写成带引号的字面量。
 DOCKERFILE=".cnb/docker/Dockerfile.node"
 VARIANT="node"
-PLATFORMS="linux/amd64,linux/arm64"
+STAGE="${STAGE:-}"
+ARCH="${ARCH:-}"
 EPOCH_DATE="1970-01-01T00:00:00Z"
 MIN_IMAGE_BYTES=1048576
 ANNOTATION_FILE=".cnb/annotation.json"
-# 层缓存写到 <镜像>:buildcache，mode=min 只导出最终镜像里已有的层。
+# 层缓存按架构分别写到 <镜像>:buildcache-<arch>，mode=min 只导出最终镜像里已有的层。
 CACHE_REF_SUFFIX="buildcache"
 CACHE_MODE="min"
 # ---------- 输出助手 ----------
@@ -80,6 +86,22 @@ case "${_selfcheck:-missing}" in
   ok) : ;;
   *) die '脚本被外部改写：${...} 没有正常展开（检查 .cnb.yml 的 imports 是否又引入了本脚本）' ;;
 esac
+
+# ---------- 阶段与目标架构 ----------
+case "${STAGE}" in
+  build | merge) : ;;
+  *) die "STAGE 只接受 build / merge，收到：${STAGE:-空}" ;;
+esac
+if [ "${STAGE}" = "build" ]; then
+  case "${ARCH}" in
+    amd64 | arm64) : ;;
+    *) die "STAGE=build 需要 ARCH=amd64 或 arm64，收到：${ARCH:-空}" ;;
+  esac
+  PLATFORM="linux/${ARCH}"
+else
+  [ -z "${ARCH}" ] || die "STAGE=merge 不接受 ARCH（收到：${ARCH}）"
+  PLATFORM="linux/amd64"
+fi
 
 # ---------- manifest / 体积助手 ----------
 manifest_digest_for() (
@@ -186,7 +208,7 @@ done
 RESOLVE_EOF
   resolve_b64="$(base64 <"${resolve_tmp}" | tr -d '\n')"
   rm -f "${resolve_tmp}"
-  docker run --rm --platform linux/amd64 \
+  docker run --rm --platform "${PLATFORM}" \
     -e "NPM_REGISTRY=${NPM_REGISTRY}" \
     "node:${BASE_REF}" \
     sh -c "printf '%s' '${resolve_b64}' | base64 -d | sh"
@@ -201,7 +223,11 @@ RESOLVE_EOF
 
 # 凭证只在本次构建内有效
 HOMEDIR="${HOME:-/root}"
-cleanup() { rm -f "$HOMEDIR/.docker/config.json"; }
+MERGE_TMP=""
+cleanup() {
+  rm -f "$HOMEDIR/.docker/config.json"
+  [ -z "${MERGE_TMP}" ] || rm -rf "${MERGE_TMP}"
+}
 trap cleanup EXIT
 
 IMAGE="${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}"
@@ -216,9 +242,15 @@ case "${CACHE}" in
   *) die "CACHE 只接受 on / off，收到：${CACHE}" ;;
 esac
 
-echo "=============================="
-echo "🔧 构建多架构 Node.js 镜像"
-echo "=============================="
+if [ "${STAGE}" = "build" ]; then
+  echo "=============================="
+  echo "🔧 原生构建 Node.js 镜像（CNB / linux-${ARCH}）"
+  echo "=============================="
+else
+  echo "=============================="
+  echo "🔗 合并多架构清单并发布 Node.js 镜像（CNB）"
+  echo "=============================="
+fi
 
 # ---------- 1. version 校验 ----------
 # 留空 = 跟随 Dockerfile 的 NODE_VERSION（lts）；也接受 lts / 24 / 24.11 / 24.11.0
@@ -244,7 +276,7 @@ BASE_REF="${NODE_VERSION}-${DEBIAN_VERSION}"
 
 # ---------- 3. 解析基座的实际 Node 版本与 digest ----------
 info "解析基座 node:${BASE_REF} 的实际版本"
-NODE_REAL="$(docker run --rm --platform linux/amd64 "node:${BASE_REF}" node -v 2>/dev/null \
+NODE_REAL="$(docker run --rm --platform "${PLATFORM}" "node:${BASE_REF}" node -v 2>/dev/null \
   | sed 's/^v//' || true)"
 printf '%s' "${NODE_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
   || die "无法解析 node:${BASE_REF} 的 Node 版本（得到：${NODE_REAL:-空}），检查 Docker 服务与网络"
@@ -288,6 +320,7 @@ info "STAMP        ${STAMP}"
 info "SOURCE       ${IMAGE_SOURCE}"
 info "BUILD_DATE   ${BUILD_DATE}"
 info "VCS_REF      ${VCS_REF}"
+if [ -n "${ARCH}" ]; then info "ARCH         ${ARCH}"; fi
 
 # ---------- 5. 登录 ----------
 info "登录 ${CNB_DOCKER_REGISTRY}"
@@ -299,60 +332,68 @@ printf '%s' "${CNB_TOKEN}" \
 docker buildx version || die "docker buildx 不可用"
 docker buildx inspect >/dev/null || die "buildx builder 不可用"
 
-# ---------- 7. 构建并推送 node 基础镜像 ----------
-CACHE_REF="${IMAGE}:${CACHE_REF_SUFFIX}"
-CACHE_FROM_READY=""
-if [ "${CACHE}" = "on" ]; then
-  if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
-    CACHE_FROM_READY=yes
-    info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
-  else
-    info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+# ---------- 7. 原生单架构构建（STAGE=build） ----------
+if [ "${STAGE}" = "build" ]; then
+  CACHE_REF="${IMAGE}:${CACHE_REF_SUFFIX}-${ARCH}"
+  CACHE_FROM_READY=""
+  if [ "${CACHE}" = "on" ]; then
+    if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
+      CACHE_FROM_READY=yes
+      info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
+    else
+      info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+    fi
   fi
+
+  build_image() (
+    mode=$1
+    set -- \
+      -t "${IMAGE}:${STAMP}-linux-${ARCH}" \
+      --platform "${PLATFORM}" \
+      --build-arg "NODE_VERSION=${NODE_VERSION}" \
+      --build-arg "DEBIAN_VERSION=${DEBIAN_VERSION}" \
+      --build-arg "IMAGE_VERSION=${STAMP}" \
+      --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
+      --build-arg "VCS_REF=${VCS_REF}" \
+      --build-arg "BUILD_DATE=${BUILD_DATE}" \
+      --build-arg "BASE_DIGEST=${BASE_DIGEST}"
+    for var in ${TOOL_VARS}; do
+      val="$(version_value "${var}")"
+      [ -n "${val}" ] || val="latest"
+      set -- "$@" --build-arg "${var}=${val}"
+    done
+    case "${mode}" in
+      on)
+        if [ -n "${CACHE_FROM_READY}" ]; then
+          set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
+        fi
+        set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
+        ;;
+      off) set -- "$@" --no-cache ;;
+      *) : ;;
+    esac
+    set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE}" --push .
+    with_heartbeat '构建镜像' docker buildx build "$@"
+  )
+
+  info "构建 ${IMAGE}:${STAMP}-linux-${ARCH}（${PLATFORM}）"
+  if [ "${CACHE}" = "off" ]; then
+    build_image off || die "node 镜像 docker buildx build 失败（CACHE=off）"
+  elif ! build_image on; then
+    warn "带缓存的构建失败：可能是 registry 不支持 buildx 缓存清单，去掉缓存重试一次"
+    build_image plain || die "node 镜像 docker buildx build 失败"
+  fi
+
+  ARCH_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-${ARCH}" \
+    --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+  [ -n "${ARCH_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP}-linux-${ARCH} 的 manifest digest"
+  info "linux/${ARCH} digest ${ARCH_DIGEST}"
+
+  echo "=============================="
+  echo "✅ 单架构构建完成 ${IMAGE}:${STAMP}-linux-${ARCH}"
+  echo "=============================="
+  exit 0
 fi
-
-build_image() (
-  mode=$1
-  set -- \
-    -t "${IMAGE}:${STAMP}" \
-    --platform "${PLATFORMS}" \
-    --build-arg "NODE_VERSION=${NODE_VERSION}" \
-    --build-arg "DEBIAN_VERSION=${DEBIAN_VERSION}" \
-    --build-arg "IMAGE_VERSION=${STAMP}" \
-    --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
-    --build-arg "VCS_REF=${VCS_REF}" \
-    --build-arg "BUILD_DATE=${BUILD_DATE}" \
-    --build-arg "BASE_DIGEST=${BASE_DIGEST}"
-  for var in ${TOOL_VARS}; do
-    val="$(version_value "${var}")"
-    [ -n "${val}" ] || val="latest"
-    set -- "$@" --build-arg "${var}=${val}"
-  done
-  case "${mode}" in
-    on)
-      if [ -n "${CACHE_FROM_READY}" ]; then
-        set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
-      fi
-      set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
-      ;;
-    off) set -- "$@" --no-cache ;;
-    *) : ;;
-  esac
-  set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE}" --push .
-  with_heartbeat '构建镜像' docker buildx build "$@"
-)
-
-info "构建 ${IMAGE}:${STAMP}（${PLATFORMS}）"
-if [ "${CACHE}" = "off" ]; then
-  build_image off || die "node 镜像 docker buildx build 失败（CACHE=off）"
-elif ! build_image on; then
-  warn "带缓存的构建失败：可能是 registry 不支持 buildx 缓存清单，去掉缓存重试一次"
-  build_image plain || die "node 镜像 docker buildx build 失败"
-fi
-
-INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
-  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
-[ -n "${INDEX_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP} 的 index digest"
 
 # ---------- 直接挂 manifest（绕开 imagetools create 的 blob 复制） ----------
 # CNB 制品库不支持把镜像清单当 blob 读，copy ... unexpected EOF 稳定复现、重试无效。
@@ -418,19 +459,91 @@ put_manifest() (
   rm -f "${body}" "${hdr}" "${put_hdr}"
 )
 
-# ---------- 8. 从同一 manifest 派生单平台标签 ----------
-derive_arch_tags() {
-  img=$1
-  for arch in amd64 arm64; do
-    digest="$(manifest_digest_for "${img}:${STAMP}" "${arch}")"
-    [ -n "${digest}" ] || die "未在 ${img}:${STAMP} 中找到 linux/${arch} 条目"
-    put_manifest "${STAMP}-linux-${arch}" "${digest}" \
-      || die "派生 ${STAMP}-linux-${arch} 失败（Registry API PUT）"
-    info "派生 ${img}:${STAMP}-linux-${arch} ← ${digest}"
-  done
-}
+# 把本地文件当清单原文 PUT 到 $1，成功时打印写入的 digest。
+put_manifest_body() (
+  tag=$1
+  body=$2
+  media=$3
+  hdr="$(mktemp)"
+  auth="$(registry_auth)" || {
+    rm -f "${hdr}"
+    return 1
+  }
+  if ! curl -fsS -X PUT -D "${hdr}" -o /dev/null \
+    -H "${auth}" -H "Content-Type: ${media}" --data-binary "@${body}" \
+    "https://${REG_HOST}/v2/${REPO_PATH}/manifests/${tag}"; then
+    warn "PUT ${tag} 失败（Content-Type ${media}）"
+    rm -f "${hdr}"
+    return 1
+  fi
+  got="$(tr -d '\r' <"${hdr}" \
+    | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest:[[:space:]]*\([^[:space:]]*\).*/\1/p' | tail -n 1)"
+  rm -f "${hdr}"
+  printf '%s\n' "${got:-unknown}"
+)
 
-derive_arch_tags "${IMAGE}"
+# 读取单架构 index，输出其中 manifests 数组的原文（不含方括号）。
+# 单架构构建带 provenance，推上去的是 index：一个镜像清单 + 一个证明清单，
+# 合并时把两个 index 的条目原样拼起来，保留平台信息与证明清单。
+fetch_index_entries() (
+  ref=$1
+  body=$2
+  hdr=$3
+  auth="$(registry_auth)" || return 1
+  if ! curl -fsS -D "${hdr}" -o "${body}" -H "${auth}" -H "Accept: ${OCI_ACCEPT}" \
+    "https://${REG_HOST}/v2/${REPO_PATH}/manifests/${ref}"; then
+    warn "读取 ${ref} 失败"
+    return 1
+  fi
+  if ! grep -q '"manifests"' "${body}"; then
+    warn "${ref} 不是 index（缺少 manifests 字段），无法合并"
+    return 1
+  fi
+  tr -d '\n' <"${body}" \
+    | sed 's/.*"manifests"[[:space:]]*:[[:space:]]*\[//; s/\].*$//'
+)
+
+# ---------- 8. 合并多架构清单（STAGE=merge） ----------
+DIGEST_AMD64="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-amd64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+DIGEST_ARM64="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-arm64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+[ -n "${DIGEST_AMD64}" ] || die "找不到 ${IMAGE}:${STAMP}-linux-amd64（amd64 构建可能未完成）"
+[ -n "${DIGEST_ARM64}" ] || die "找不到 ${IMAGE}:${STAMP}-linux-arm64（arm64 构建可能未完成）"
+
+info "合并 ${IMAGE}:${STAMP}"
+info "  amd64 ${DIGEST_AMD64}"
+info "  arm64 ${DIGEST_ARM64}"
+
+MERGE_TMP="$(mktemp -d)"
+ENTRIES_AMD64="$(fetch_index_entries "${STAMP}-linux-amd64" \
+  "${MERGE_TMP}/amd64.json" "${MERGE_TMP}/amd64.hdr")" \
+  || die "读取 ${IMAGE}:${STAMP}-linux-amd64 清单失败"
+ENTRIES_ARM64="$(fetch_index_entries "${STAMP}-linux-arm64" \
+  "${MERGE_TMP}/arm64.json" "${MERGE_TMP}/arm64.hdr")" \
+  || die "读取 ${IMAGE}:${STAMP}-linux-arm64 清单失败"
+[ -n "${ENTRIES_AMD64}" ] || die "${IMAGE}:${STAMP}-linux-amd64 的 manifests 为空"
+[ -n "${ENTRIES_ARM64}" ] || die "${IMAGE}:${STAMP}-linux-arm64 的 manifests 为空"
+
+INDEX_MEDIA="$(tr -d '\r' <"${MERGE_TMP}/amd64.hdr" \
+  | sed -n 's/^[Cc]ontent-[Tt]ype:[[:space:]]*\([^;[:space:]]*\).*/\1/p' | tail -n 1)"
+[ -n "${INDEX_MEDIA}" ] || INDEX_MEDIA="application/vnd.oci.image.index.v1+json"
+
+{
+  printf '{"schemaVersion":2,"mediaType":"%s","manifests":[' "${INDEX_MEDIA}"
+  printf '%s,' "${ENTRIES_AMD64}"
+  printf '%s' "${ENTRIES_ARM64}"
+  printf ']}\n'
+} >"${MERGE_TMP}/index.json"
+
+INDEX_DIGEST="$(put_manifest_body "${STAMP}" "${MERGE_TMP}/index.json" "${INDEX_MEDIA}")" \
+  || die "合并 ${IMAGE}:${STAMP} 失败（Registry API PUT）"
+[ -n "${INDEX_DIGEST}" ] || die "合并 ${IMAGE}:${STAMP} 后没有返回 digest"
+for arch in amd64 arm64; do
+  [ -n "$(manifest_digest_for "${IMAGE}:${STAMP}" "${arch}")" ] \
+    || die "合并后的 ${IMAGE}:${STAMP} 缺少 linux/${arch} 条目"
+done
+info "合并完成 ${IMAGE}:${STAMP} ← ${INDEX_DIGEST}"
 
 # ---------- 9. 冒烟测试（amd64） ----------
 docker pull --platform linux/amd64 "${IMAGE}:${STAMP}" \

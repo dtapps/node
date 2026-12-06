@@ -76,13 +76,13 @@ GitHub 侧不设镜像源：Node 基座、APT、npm 全走官方默认（`regist
 
 ## 与 CNB 的差异
 
-| 项         | GitHub                               | CNB                                 |
-|------------|--------------------------------------|-------------------------------------|
-| 构建方式   | 原生 amd64 / arm64 Runner 并行再合并 | 单个 amd64 Runner + buildx 跨架构   |
-| 镜像源     | 官方默认                             | 腾讯云 APT / npm                    |
-| 标签派生   | `imagetools create` + 重试           | Registry API 直接 PUT manifest      |
-| 元数据落地 | Step Summary + artifact              | `cnbcool/annotations` commit 元数据 |
-| 定时       | 00:05 / 00:35 UTC                    | 00:05 / 00:35 Asia/Shanghai         |
+| 项         | GitHub                               | CNB                                  |
+|------------|--------------------------------------|--------------------------------------|
+| 构建方式   | 原生 amd64 / arm64 Runner 并行再合并 | 原生 amd64 / arm64 Runner 并行再合并 |
+| 镜像源     | 官方默认                             | 腾讯云 APT / npm                     |
+| 标签派生   | `imagetools create` + 重试           | Registry API 直接 PUT manifest       |
+| 元数据落地 | Step Summary + artifact              | `cnbcool/annotations` commit 元数据  |
+| 定时       | 00:05 / 00:35 UTC                    | 00:05 / 00:35 Asia/Shanghai          |
 
 标签契约与冒烟断言两边必须一致；只改平台胶水（变量来源、镜像源、元数据落地）时各改各的。
 

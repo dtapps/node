@@ -14,13 +14,11 @@
 # 两侧的标签规则、冒烟断言必须保持一致；平台胶水（变量来源、镜像源、元数据落地）
 # 各自维护。
 #
-# 与 CNB 侧的差异：
-#   1. 在原生 linux/amd64、linux/arm64 Runner 上各构建一个架构再合并清单；
-#      CNB 在单个 amd64 Runner 上用 buildx + QEMU 跨架构构建；
-#   2. 镜像名从 GITHUB_REPOSITORY 派生到 ghcr.io；
-#   3. 系统源与 npm 源都用官方默认（不在 Dockerfile 里换源）；
-#   4. 可变标签用 docker buildx imagetools create 提升（GHCR 支持清单复制）；
-#   5. 元数据写 .github/annotation.json，并输出到 GITHUB_OUTPUT / Step Summary。
+# 与 CNB 侧的差异（两侧都在原生 amd64 / arm64 Runner 上各构建一个架构再合并）：
+#   1. 镜像名从 GITHUB_REPOSITORY 派生到 ghcr.io；
+#   2. 系统源与 npm 源都用官方默认（不在 Dockerfile 里换源）；
+#   3. 可变标签用 docker buildx imagetools create 提升（GHCR 支持清单复制）；
+#   4. 元数据写 .github/annotation.json，并输出到 GITHUB_OUTPUT / Step Summary。
 #
 # 设计约束（与 CNB 侧一致）：
 #   1. 基座跟随上游：Dockerfile 的 NODE_VERSION 默认 lts（node:lts-trixie 浮动标签，
