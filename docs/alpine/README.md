@@ -18,14 +18,14 @@
 
 ## 与 Debian 版的差异
 
-| 项       | Debian（`node`）            | Alpine（`node/alpine`）     |
-|----------|-----------------------------|-----------------------------|
-| libc     | glibc                       | musl                        |
-| 包管理   | apt / dpkg                  | apk                         |
-| shell    | `bash`                      | `sh`（BusyBox）             |
-| 入口     | `bash`                      | `sh`                        |
-| 体积     | 较大                        | 较小                        |
-| 定时构建 | 每天 00:05（Asia/Shanghai） | 每天 00:35（Asia/Shanghai） |
+| 项       | Debian（`node`） | Alpine（`node/alpine`） |
+|----------|------------------|-------------------------|
+| libc     | glibc            | musl                    |
+| 包管理   | apt / dpkg       | apk                     |
+| shell    | `bash`           | `sh`（BusyBox）         |
+| 入口     | `bash`           | `sh`                    |
+| 体积     | 较大             | 较小                    |
+| 定时构建 | 每天 00:05       | 每天 00:35              |
 
 ## 选择建议
 

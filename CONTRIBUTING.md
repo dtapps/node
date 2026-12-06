@@ -4,26 +4,27 @@
 
 ## 文件地图
 
-| 文件                                 | 职责                                      | 注意事项                   |
-|--------------------------------------|-------------------------------------------|----------------------------|
-| `.cnb/docker/Dockerfile.node`        | CNB 侧：Debian 镜像（基座、工具、镜像源） | 与 `.github/` 同名文件同步 |
-| `.cnb/docker/Dockerfile.alpine`      | CNB 侧：Alpine 镜像                       | 与 `.github/` 同名文件同步 |
-| `.cnb/docker/git-shim.sh`            | 容器内 git 包装（默认关）                 | 两平台同源                 |
-| `.github/docker/Dockerfile.node`     | GitHub 侧：同上                           | 与 `.cnb/` 同步            |
-| `.github/docker/Dockerfile.alpine`   | GitHub 侧：同上                           | 与 `.cnb/` 同步            |
-| `.github/docker/git-shim.sh`         | GitHub 侧：同上                           | 与 `.cnb/` 同步            |
-| `.cnb/scripts/build-node.sh`         | CNB 侧：构建并发布 Debian 镜像            | POSIX `sh`；失败显式退出   |
-| `.cnb/scripts/build-alpine.sh`       | CNB 侧：构建并发布 Alpine 镜像            | 与另一侧标签/冒烟同步      |
-| `.cnb/scripts/announce-build.sh`     | CNB 侧：构建记录 Issue                    | 非构建必需，失败只告警     |
-| `.github/scripts/build-node.sh`      | GitHub 侧：同上                           | 与另一侧标签/冒烟同步      |
-| `.github/scripts/build-alpine.sh`    | GitHub 侧：同上                           | 与另一侧标签/冒烟同步      |
-| `.cnb/workflows/build-node.yml`      | CNB 触发器（Debian）                      | 定时 + 按钮                |
-| `.cnb/workflows/build-alpine.yml`    | CNB 触发器（Alpine）                      | 定时 + 按钮                |
-| `.github/workflows/build-node.yml`   | GitHub 触发器（Debian）                   | QEMU、Step Summary         |
-| `.github/workflows/build-alpine.yml` | GitHub 触发器（Alpine）                   | QEMU、Step Summary         |
-| `action.yml`                         | composite action `node-run`               | 对外契约                   |
-| `.cnb.yml`                           | CNB 流水线入口，仅 include                | 加镜像时在这里加一行       |
-| `.cnb/web_trigger.yml`               | CNB 手动按钮                              | 事件名与 workflow 一致     |
+| 文件                                 | 职责                                      | 注意事项                       |
+|--------------------------------------|-------------------------------------------|--------------------------------|
+| `.cnb/docker/Dockerfile.node`        | CNB 侧：Debian 镜像（基座、工具、镜像源） | 与 `.github/` 同名文件同步     |
+| `.cnb/docker/Dockerfile.alpine`      | CNB 侧：Alpine 镜像                       | 与 `.github/` 同名文件同步     |
+| `.cnb/docker/git-shim.sh`            | 容器内 git 包装（默认关）                 | 两平台同源                     |
+| `.github/docker/Dockerfile.node`     | GitHub 侧：同上                           | 与 `.cnb/` 同步                |
+| `.github/docker/Dockerfile.alpine`   | GitHub 侧：同上                           | 与 `.cnb/` 同步                |
+| `.github/docker/git-shim.sh`         | GitHub 侧：同上                           | 与 `.cnb/` 同步                |
+| `.cnb/scripts/build-node.sh`         | CNB 侧：构建并发布 Debian 镜像            | POSIX `sh`；失败显式退出       |
+| `.cnb/scripts/build-alpine.sh`       | CNB 侧：构建并发布 Alpine 镜像            | 与另一侧标签/冒烟同步          |
+| `.cnb/scripts/announce-build.sh`     | CNB 侧：构建记录 Issue                    | 非构建必需，失败只告警         |
+| `.github/scripts/build-node.sh`      | GitHub 侧：同上                           | 与另一侧标签/冒烟同步          |
+| `.github/scripts/build-alpine.sh`    | GitHub 侧：同上                           | 与另一侧标签/冒烟同步          |
+| `.github/scripts/prepare.sh`         | GitHub 构建前准备（释放 Runner 磁盘）     | 两个镜像 / 架构共用            |
+| `.cnb/workflows/build-node.yml`      | CNB 触发器（Debian）                      | 定时 + 按钮                    |
+| `.cnb/workflows/build-alpine.yml`    | CNB 触发器（Alpine）                      | 定时 + 按钮                    |
+| `.github/workflows/build-node.yml`   | GitHub 触发器（Debian）                   | 原生 amd64/arm64、Step Summary |
+| `.github/workflows/build-alpine.yml` | GitHub 触发器（Alpine）                   | 原生 amd64/arm64、Step Summary |
+| `action.yml`                         | composite action `node-run`               | 对外契约                       |
+| `.cnb.yml`                           | CNB 流水线入口，仅 include                | 加镜像时在这里加一行           |
+| `.cnb/web_trigger.yml`               | CNB 手动按钮                              | 事件名与 workflow 一致         |
 
 ## 本地验证
 
@@ -34,6 +35,7 @@ sh -n .cnb/scripts/build-alpine.sh
 sh -n .cnb/scripts/announce-build.sh
 sh -n .github/scripts/build-node.sh
 sh -n .github/scripts/build-alpine.sh
+sh -n .github/scripts/prepare.sh
 shellcheck -s sh -S warning .cnb/scripts/*.sh .github/scripts/*.sh
 
 # 2. 构建两个镜像

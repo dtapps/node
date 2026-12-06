@@ -11,6 +11,11 @@
 #         · 构建脚本    .github/scripts/build-node.sh
 #         · 对照实现    .cnb/docker/Dockerfile.node + .cnb/scripts/build-node.sh
 #
+#   构建：两个原生 Runner 并行，各构建一个架构（不用 QEMU 跨架构）：
+#         · ubuntu-26.04     → linux/amd64
+#         · ubuntu-26.04-arm → linux/arm64
+#         两者推 <版本>-linux-<arch> 后，merge job 合并成多架构清单。
+#
 #   触发：schedule（每天跟上游）/ workflow_dispatch
 #
 #   镜像源：Node / APT / npm 全走官方默认；CNB 侧才用国内镜像。
@@ -21,16 +26,14 @@
 # ===================================================================
 # https://github.com/actions/runner-images
 # https://github.com/actions/checkout
-# https://github.com/docker/setup-qemu-action
 # https://github.com/docker/setup-buildx-action
 # https://github.com/actions/upload-artifact
 name: build-node
 
 on:
   schedule:
-    # 每天 00:05（Asia/Shanghai）= 16:05 UTC，与 CNB 的 crontab '5 0 * * *' 同刻。
-    # GitHub 的 cron 只按 UTC 解析。
-    - cron: '5 16 * * *'
+    # 每天 00:05 UTC。GitHub 的 cron 只按 UTC 解析。
+    - cron: '5 0 * * *'
   workflow_dispatch:
     inputs:
       version:
@@ -41,7 +44,7 @@ on:
         type: string
 
 # contents: read   actions/checkout 检出源码。
-# packages: write  推镜像、写 buildcache 缓存清单、imagetools create 派生/提升标签；
+# packages: write  推镜像、写 buildcache-<arch> 缓存清单、imagetools create 派生/提升标签；
 #                  write 含 read，alpine 镜像独立写入自己的仓库路径。
 # 显式声明后未列出的权限一律不授予；降成 read 会在推送阶段被拒。
 permissions:
@@ -60,39 +63,29 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-26.04
+    name: build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     steps:
       - name: 检出源码
         uses: actions/checkout@v7
 
-      - name: 释放磁盘空间
-        # runner 临时盘约 14 GiB：删掉无关的预装 SDK，避免构建期 no space left on device。
-        # 并发删除预装 SDK：串行会把四个目录的 unlink 耗时相加，这里只等最慢的一个。
-        run: |
-          sudo rm -rf /usr/share/dotnet & p1=$!
-          sudo rm -rf /usr/local/lib/android & p2=$!
-          sudo rm -rf /opt/ghc & p3=$!
-          sudo rm -rf /opt/hostedtoolcache/CodeQL & p4=$!
-          rc=0
-          for pid in "$p1" "$p2" "$p3" "$p4"; do
-            wait "$pid" || rc=1
-          done
-          [ "$rc" -eq 0 ] || exit 1
-          df -h /
-
-      - name: 安装 QEMU（跨架构构建 arm64）
-        # arm64 那层 npm install 在 amd64 runner 上靠 binfmt/QEMU 执行；
-        # 没有这一步 buildx 会在 arm64 阶段报 exec format error。
-        uses: docker/setup-qemu-action@v4
-        with:
-          platforms: arm64
+      - name: 准备 Runner
+        # 释放预装 SDK 的磁盘；amd64 / arm64 与两个镜像共用 .github/scripts/prepare.sh。
+        run: sh .github/scripts/prepare.sh
 
       - name: 初始化 buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: 构建并推送多架构镜像
-        id: build
+      - name: 构建并推送单架构镜像（原生 ${{ matrix.arch }}）
         # 镜像名、revision、source 等由脚本从 Actions 内置变量派生：
         #   IMAGE         ← ghcr.io + GITHUB_REPOSITORY（小写）
         #   REGISTRY_USER ← GITHUB_ACTOR
@@ -101,7 +94,30 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           version: ${{ inputs.version }}
+          STAGE: build
+          ARCH: ${{ matrix.arch }}
         # 必须 source：脚本里的 export、trap 与退出码都留在当前 shell
+        run: |
+          source .github/scripts/build-node.sh
+
+  merge:
+    name: merge
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v7
+
+      - name: 初始化 buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: 合并多架构清单、冒烟并提升标签
+        # version 与 build 阶段一致，用来解析同一个 <node 版本> 标签。
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          version: ${{ inputs.version }}
+          STAGE: merge
         run: |
           source .github/scripts/build-node.sh
 

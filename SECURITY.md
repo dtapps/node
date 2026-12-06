@@ -29,7 +29,7 @@ docker pull docker.cnb.cool/dtapp/node/alpine@sha256:<alpine_digest>
 
 ## 补丁节奏
 
-- 每天自动重建一次，两个镜像错开：`node`（CNB 00:05 / GitHub 00:05，均为 Asia/Shanghai）、`node/alpine`（CNB 00:35 / GitHub 00:35）。
+- 每天自动重建一次，两个镜像错开：`node`（CNB 00:05 Asia/Shanghai / GitHub 00:05 UTC）、`node/alpine`（CNB 00:35 Asia/Shanghai / GitHub 00:35 UTC）。
 - 每次重建都会重新拉取上游基座、重新执行 `npm install -g`，因此上游重新推送同一 tag 时的安全修复能进入镜像。
 - Node 基座默认浮动标签（`node:lts-trixie` / `node:lts-alpine`），自动跟随最新 LTS；手动触发填 `version` 可钉住 `lts` / `24` / `24.11` / `24.11.0`。
 - 工具版本（pnpm、edgeone、wrangler、esa-cli）默认 `latest`，构建时用 `npm view <pkg> version` 解析成具体版本再传入；解析失败回退 `latest`。需要时可用 `--build-arg` 钉回具体版本。
@@ -60,7 +60,7 @@ GitHub 侧直连官方站，APT / APK / npm 用默认源；CNB 侧 APT / APK / n
   - `node`：`.cnb/annotation.json` / `.github/annotation.json`，含 `node_digest`、`node_size`、`node_version`、`base_image`、`base_digest`、`apt_versions`、`pnpm_version`、`edgeone_version`、`wrangler_version`、`esa_cli_version`、`tools`、`built_at`、`revision`。
   - `node/alpine`：`.cnb/annotation-alpine.json` / `.github/annotation-alpine.json`，含 `alpine_digest`、`alpine_size`、`node_version`、`base_image`、`base_digest`、`apk_versions`、同名工具版本字段与 `built_at`。
 - 标签会随重建前移，不能作为固定点；也不承诺「同样的命令每次都产出相同的字节」。
-- 构建启用 buildx 层缓存（`<镜像>:buildcache`），缓存键跟着「解析出的工具版本 + 基座 digest」走：上游没发新版才命中。需要干净的全量重建时设 `CACHE=off`。
+- 构建启用 buildx 层缓存（CNB：`<镜像>:buildcache`；GitHub：`<镜像>:buildcache-{amd64,arm64}`），缓存键跟着「解析出的工具版本 + 基座 digest」走：上游没发新版才命中。需要干净的全量重建时设 `CACHE=off`。
 
 ## 已知取舍
 

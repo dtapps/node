@@ -1,9 +1,12 @@
 #!/bin/sh
 # ===================================================================
-# GitHub Actions 专用（build-alpine 工作流）：多架构（linux/amd64 + linux/arm64）
-# 构建并推送 Node.js Alpine 镜像：
+# GitHub Actions 专用（build-alpine 工作流）：两阶段构建 Node.js Alpine 镜像
 #
-#   ghcr.io/<owner>/<repo>/alpine  → node/alpine（Alpine）
+#   STAGE=build  → 在原生 Runner 上构建并推送单架构镜像：
+#                  ghcr.io/<owner>/<repo>/alpine:<node 版本>-linux-<arch>
+#   STAGE=merge  → 合并 amd64 / arm64 清单为
+#                  ghcr.io/<owner>/<repo>/alpine:<node 版本>，
+#                  派生单平台标签、冒烟、提升 <major.minor> / latest、写元数据
 #
 # 与 build-node.sh 是两条独立工作流：Alpine 镜像直接 FROM 官方 node:lts-alpine，
 # 不依赖 Debian 版的 node 镜像（跨发行版无法共用层），也没有先后等待关系。
@@ -13,10 +16,12 @@
 # 各自维护。
 #
 # 与 CNB 侧的差异：
-#   1. 镜像名从 GITHUB_REPOSITORY 派生到 ghcr.io（子路径 /alpine）；
-#   2. apk 与 npm 源都用官方默认（不在 Dockerfile 里换源）；
-#   3. 可变标签用 docker buildx imagetools create 提升（GHCR 支持清单复制）；
-#   4. 元数据写 .github/annotation-alpine.json，并输出到 GITHUB_OUTPUT / Step Summary。
+#   1. 在原生 linux/amd64、linux/arm64 Runner 上各构建一个架构再合并清单；
+#      CNB 在单个 amd64 Runner 上用 buildx + QEMU 跨架构构建；
+#   2. 镜像名从 GITHUB_REPOSITORY 派生到 ghcr.io（子路径 /alpine）；
+#   3. apk 与 npm 源都用官方默认（不在 Dockerfile 里换源）；
+#   4. 可变标签用 docker buildx imagetools create 提升（GHCR 支持清单复制）；
+#   5. 元数据写 .github/annotation-alpine.json，并输出到 GITHUB_OUTPUT / Step Summary。
 #
 # 设计约束（与 CNB 侧一致）：
 #   1. 基座跟随上游：Dockerfile 的 NODE_VERSION 默认 lts（node:lts-alpine 浮动标签，
@@ -24,7 +29,7 @@
 #      实际 Node 版本由脚本解析后写进标签与 OCI label。
 #   2. 先推 <node 版本>，冒烟通过后才提升 latest / <major.minor>。
 #   3. 必须 source 执行：export 与 GITHUB_OUTPUT 只在当前 shell 生效。
-#   4. 层缓存 = 先解析版本、再按版本构建（理由同 CNB 侧）。
+#   4. 层缓存 = 先解析版本、再按版本构建（理由同 CNB 侧）；每个架构独立缓存。
 #
 # 依赖：docker buildx（GitHub hosted runner 自带）、jq 可选（体积精确求和）。
 # ===================================================================
@@ -34,7 +39,8 @@ set -eu
 # ---------- 常量 ----------
 DOCKERFILE=".github/docker/Dockerfile.alpine"
 VARIANT="alpine"
-PLATFORMS="linux/amd64,linux/arm64"
+STAGE="${STAGE:-}"
+ARCH="${ARCH:-}"
 EPOCH_DATE="1970-01-01T00:00:00Z"
 MIN_IMAGE_BYTES=1048576
 ANNOTATION_FILE=".github/annotation-alpine.json"
@@ -160,22 +166,23 @@ done
 RESOLVE_EOF
   resolve_b64="$(base64 <"${resolve_tmp}" | tr -d '\n')"
   rm -f "${resolve_tmp}"
-  docker run --rm --platform linux/amd64 \
+  docker run --rm \
     -e "NPM_REGISTRY=${NPM_REGISTRY}" \
     "node:${BASE_REF}" \
     sh -c "printf '%s' '${resolve_b64}' | base64 -d | sh"
 }
 
+# 写入标签：GHCR 支持 imagetools create 直接复制清单（可传多个源合并成 index），失败重试 3 次。
 create_tag_with_retry() {
   target=$1
-  src=$2
+  shift
   attempt=1
   while [ "${attempt}" -le 3 ]; do
-    if docker buildx imagetools create -t "${target}" "${src}" >/dev/null 2>&1; then
-      info "提升 ${target} → ${src}"
+    if docker buildx imagetools create -t "${target}" "$@" >/dev/null 2>&1; then
+      info "写入 ${target}"
       return 0
     fi
-    warn "提升 ${target} 第 ${attempt} 次失败"
+    warn "写入 ${target} 第 ${attempt} 次失败"
     attempt=$((attempt + 1))
     [ "${attempt}" -le 3 ] && sleep 5
   done
@@ -189,6 +196,19 @@ create_tag_with_retry() {
 
 IMAGE="ghcr.io/$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')/alpine"
 
+case "${STAGE}" in
+  build | merge) : ;;
+  *) die "STAGE 只接受 build / merge，收到：${STAGE:-空}" ;;
+esac
+if [ "${STAGE}" = "build" ]; then
+  case "${ARCH}" in
+    amd64 | arm64) : ;;
+    *) die "STAGE=build 需要 ARCH=amd64 或 arm64，收到：${ARCH:-空}" ;;
+  esac
+else
+  [ -z "${ARCH}" ] || die "STAGE=merge 不接受 ARCH（收到：${ARCH}）"
+fi
+
 version="${version:-}"
 CACHE="${CACHE:-on}"
 case "${CACHE}" in
@@ -196,9 +216,15 @@ case "${CACHE}" in
   *) die "CACHE 只接受 on / off，收到：${CACHE}" ;;
 esac
 
-echo "=============================="
-echo "🔧 构建多架构 Node.js Alpine 镜像（GitHub）"
-echo "=============================="
+if [ "${STAGE}" = "build" ]; then
+  echo "=============================="
+  echo "🔧 构建单架构 Node.js Alpine 镜像（GitHub / linux-${ARCH}）"
+  echo "=============================="
+else
+  echo "=============================="
+  echo "🔗 合并多架构清单并发布 Node.js Alpine 镜像（GitHub）"
+  echo "=============================="
+fi
 
 # ---------- 1. version 校验 ----------
 case "$version" in
@@ -221,7 +247,7 @@ BASE_REF="${NODE_VERSION}-alpine"
 
 # ---------- 3. 解析基座的实际 Node 版本与 digest ----------
 info "解析基座 node:${BASE_REF} 的实际版本"
-NODE_REAL="$(docker run --rm --platform linux/amd64 "node:${BASE_REF}" node -v 2>/dev/null \
+NODE_REAL="$(docker run --rm "node:${BASE_REF}" node -v 2>/dev/null \
   | sed 's/^v//' || true)"
 printf '%s' "${NODE_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
   || die "无法解析 node:${BASE_REF} 的 Node 版本（得到：${NODE_REAL:-空}），检查 Docker 服务与网络"
@@ -260,6 +286,7 @@ info "MINOR        ${MINOR}"
 info "STAMP        ${STAMP}"
 info "BUILD_DATE   ${BUILD_DATE}"
 info "VCS_REF      ${VCS_REF}"
+if [ -n "${ARCH}" ]; then info "ARCH         ${ARCH}"; fi
 
 # ---------- 5. 登录 GHCR ----------
 info "登录 ghcr.io"
@@ -271,61 +298,88 @@ printf '%s' "${REGISTRY_TOKEN}" \
 docker buildx version || die "docker buildx 不可用"
 docker buildx inspect >/dev/null || die "buildx builder 不可用"
 
-# ---------- 7. 构建并推送 Alpine 镜像 ----------
-CACHE_REF="${IMAGE}:${CACHE_REF_SUFFIX}"
-CACHE_FROM_READY=""
-if [ "${CACHE}" = "on" ]; then
-  if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
-    CACHE_FROM_READY=yes
-    info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
-  else
-    info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+# ---------- 7. 原生单架构构建（STAGE=build） ----------
+if [ "${STAGE}" = "build" ]; then
+  CACHE_REF="${IMAGE}:${CACHE_REF_SUFFIX}-${ARCH}"
+  CACHE_FROM_READY=""
+  if [ "${CACHE}" = "on" ]; then
+    if docker buildx imagetools inspect "${CACHE_REF}" >/dev/null 2>&1; then
+      CACHE_FROM_READY=yes
+      info "缓存源 ${CACHE_REF} 可读，本次尝试命中"
+    else
+      info "缓存源 ${CACHE_REF} 还不存在，本次只写不读"
+    fi
   fi
+
+  build_image() (
+    mode=$1
+    set -- \
+      -t "${IMAGE}:${STAMP}-linux-${ARCH}" \
+      --platform "linux/${ARCH}" \
+      --build-arg "NODE_VERSION=${NODE_VERSION}" \
+      --build-arg "IMAGE_VERSION=${STAMP}" \
+      --build-arg "IMAGE_SOURCE=https://github.com/${GITHUB_REPOSITORY}" \
+      --build-arg "VCS_REF=${VCS_REF}" \
+      --build-arg "BUILD_DATE=${BUILD_DATE}" \
+      --build-arg "BASE_DIGEST=${BASE_DIGEST}"
+    for var in ${TOOL_VARS}; do
+      val="$(version_value "${var}")"
+      [ -n "${val}" ] || val="latest"
+      set -- "$@" --build-arg "${var}=${val}"
+    done
+    case "${mode}" in
+      on)
+        if [ -n "${CACHE_FROM_READY}" ]; then
+          set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
+        fi
+        set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
+        ;;
+      off) set -- "$@" --no-cache ;;
+      *) : ;;
+    esac
+    set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE}" --push .
+    with_heartbeat '构建镜像' docker buildx build "$@"
+  )
+
+  info "构建 ${IMAGE}:${STAMP}-linux-${ARCH}（linux/${ARCH}）"
+  if [ "${CACHE}" = "off" ]; then
+    build_image off || die "alpine 镜像 docker buildx build 失败（CACHE=off）"
+  elif ! build_image on; then
+    warn "带缓存的构建失败：可能是缓存清单不可用，去掉缓存重试一次"
+    build_image plain || die "alpine 镜像 docker buildx build 失败"
+  fi
+
+  ARCH_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-${ARCH}" \
+    --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+  [ -n "${ARCH_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP}-linux-${ARCH} 的 manifest digest"
+  info "linux/${ARCH} digest ${ARCH_DIGEST}"
+
+  echo "=============================="
+  echo "✅ 单架构构建完成 ${IMAGE}:${STAMP}-linux-${ARCH}"
+  echo "=============================="
+  exit 0
 fi
 
-build_image() (
-  mode=$1
-  set -- \
-    -t "${IMAGE}:${STAMP}" \
-    --platform "${PLATFORMS}" \
-    --build-arg "NODE_VERSION=${NODE_VERSION}" \
-    --build-arg "IMAGE_VERSION=${STAMP}" \
-    --build-arg "IMAGE_SOURCE=https://github.com/${GITHUB_REPOSITORY}" \
-    --build-arg "VCS_REF=${VCS_REF}" \
-    --build-arg "BUILD_DATE=${BUILD_DATE}" \
-    --build-arg "BASE_DIGEST=${BASE_DIGEST}"
-  for var in ${TOOL_VARS}; do
-    val="$(version_value "${var}")"
-    [ -n "${val}" ] || val="latest"
-    set -- "$@" --build-arg "${var}=${val}"
-  done
-  case "${mode}" in
-    on)
-      if [ -n "${CACHE_FROM_READY}" ]; then
-        set -- "$@" --cache-from "type=registry,ref=${CACHE_REF}"
-      fi
-      set -- "$@" --cache-to "type=registry,ref=${CACHE_REF},mode=${CACHE_MODE}"
-      ;;
-    off) set -- "$@" --no-cache ;;
-    *) : ;;
-  esac
-  set -- "$@" --provenance=mode=min --sbom=false -f "${DOCKERFILE}" --push .
-  with_heartbeat '构建镜像' docker buildx build "$@"
-)
+# ---------- 8. 合并多架构清单（STAGE=merge） ----------
+DIGEST_AMD64="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-amd64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+DIGEST_ARM64="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-arm64" \
+  --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+[ -n "${DIGEST_AMD64}" ] || die "找不到 ${IMAGE}:${STAMP}-linux-amd64（amd64 构建可能未完成）"
+[ -n "${DIGEST_ARM64}" ] || die "找不到 ${IMAGE}:${STAMP}-linux-arm64（arm64 构建可能未完成）"
 
-info "构建 ${IMAGE}:${STAMP}（${PLATFORMS}）"
-if [ "${CACHE}" = "off" ]; then
-  build_image off || die "alpine 镜像 docker buildx build 失败（CACHE=off）"
-elif ! build_image on; then
-  warn "带缓存的构建失败：可能是缓存清单不可用，去掉缓存重试一次"
-  build_image plain || die "alpine 镜像 docker buildx build 失败"
-fi
+info "合并 ${IMAGE}:${STAMP}"
+info "  amd64 ${DIGEST_AMD64}"
+info "  arm64 ${DIGEST_ARM64}"
+create_tag_with_retry "${IMAGE}:${STAMP}" \
+  "${IMAGE}@${DIGEST_AMD64}" "${IMAGE}@${DIGEST_ARM64}" \
+  || die "合并 ${IMAGE}:${STAMP} 失败"
 
 INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
 [ -n "${INDEX_DIGEST}" ] || die "无法读取 ${IMAGE}:${STAMP} 的 index digest"
 
-# ---------- 8. 从同一 manifest 派生单平台标签 ----------
+# ---------- 9. 从同一 manifest 派生单平台标签 ----------
 for arch in amd64 arm64; do
   digest="$(manifest_digest_for "${IMAGE}:${STAMP}" "${arch}")"
   [ -n "${digest}" ] || die "未在 ${IMAGE}:${STAMP} 中找到 linux/${arch} 条目"
@@ -333,7 +387,7 @@ for arch in amd64 arm64; do
     || die "派生 ${STAMP}-linux-${arch} 失败"
 done
 
-# ---------- 9. 冒烟测试（amd64） ----------
+# ---------- 10. 冒烟测试（amd64） ----------
 docker pull --platform linux/amd64 "${IMAGE}:${STAMP}" \
   || die "拉取 ${IMAGE}:${STAMP} 失败，latest 未提升"
 info "冒烟测试 ${IMAGE}:${STAMP}（linux/amd64）"
@@ -426,13 +480,13 @@ label_version="$(docker image inspect \
 [ "${label_version}" = "${STAMP}" ] \
   || die "${VARIANT} OCI label 校验失败：org.opencontainers.image.version=${label_version:-<空>}，期望 ${STAMP}"
 
-# ---------- 10. 提升可变标签（冒烟通过后才动） ----------
+# ---------- 11. 提升可变标签（冒烟通过后才动） ----------
 for tag in "${MINOR}" latest; do
   create_tag_with_retry "${IMAGE}:${tag}" "${IMAGE}:${STAMP}" \
     || die "提升 ${IMAGE}:${tag} 失败"
 done
 
-# ---------- 11. 汇总元数据 ----------
+# ---------- 12. 汇总元数据 ----------
 DIGEST_SHORT="$(printf '%s' "${INDEX_DIGEST#sha256:}" | cut -c1-12)"
 SIZE_AMD64="$(image_size_mb "${IMAGE}:${STAMP}" amd64)"
 SIZE_ARM64="$(image_size_mb "${IMAGE}:${STAMP}" arm64)"

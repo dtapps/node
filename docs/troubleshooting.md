@@ -12,7 +12,7 @@
 
 **多架构构建报 `exec format error`**
 
-本机没注册 QEMU。CI 已内置 `setup-qemu`；本地需要：
+CI 不需要本机 QEMU：GitHub 用原生 amd64 / arm64 Runner，CNB 的 docker 服务自带跨架构。只有在自己机器上跨架构构建或运行时才需要注册 binfmt：
 
 ```bash
 docker run --privileged --rm tonistiigi/binfmt --install arm64

@@ -12,7 +12,7 @@
 
 提升顺序：先推 `<node 版本>`，冒烟通过后才提升 `<major.minor>` 与 `latest`。派生标签与提升都来自同一份 manifest，不会出现 digest 不一致。
 
-`buildcache` 是缓存清单，不是可运行镜像。
+`buildcache-amd64` / `buildcache-arm64` 是缓存清单，不是可运行镜像。
 
 ## 固定产物
 

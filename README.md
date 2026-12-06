@@ -132,7 +132,7 @@ GitHub 的 Dockerfile 直连官方源；CNB 的 Dockerfile 把 APT / APK 与 npm
 
 - 提交前跑 `make format`（yamlfmt / markdownfmt / shfmt / dockerfmt）；范围包含 `.cnb/` 与 `.github/` 两侧的脚本、Dockerfile 与 workflow。
 - 脚本是 POSIX `sh`（`#!/bin/sh`），改完至少跑 `sh -n <file>`，再用 `shellcheck -s sh -S warning` 过一遍。
-- CI 启用 buildx 层缓存（`<镜像>:buildcache`）：pnpm / 部署 CLI 的版本在构建前解析成具体版本号，上游没发新版时构建只拉基座、跑冒烟。需要一次干净的全量重建时设 `CACHE=off`，见 [docs/node/build.md](docs/node/build.md)。
+- CI 启用 buildx 层缓存（`<镜像>:buildcache-{amd64,arm64}`）：pnpm / 部署 CLI 的版本在构建前解析成具体版本号，上游没发新版时构建只拉基座、跑冒烟。需要一次干净的全量重建时设 `CACHE=off`，见 [docs/node/build.md](docs/node/build.md)。
 - 标签是对外契约：`<node 版本>` / `<major.minor>` / `latest`，外加 `<node 版本>-linux-{amd64,arm64}`。标签每天可能被同名覆盖，固定产物请用元数据里的 digest。
 - pnpm / edgeone / wrangler / esa-cli 的版本跟随上游最新：默认 `latest`，CI 构建前用 `npm view <pkg> version` 解析成具体版本再传进 `--build-arg`。实际安装的版本记录在元数据 `pnpm_version` / `edgeone_version` / `wrangler_version` / `esa_cli_version`，不占标签。
 - 两套平台的 Dockerfile 与脚本各自维护（`.cnb/` 与 `.github/`）：改镜像内容、标签规则或冒烟断言时两处都要改；只改平台胶水时各改各的。平台层说明见 [docs/cnb.md](docs/cnb.md) 与 [docs/github.md](docs/github.md)。
