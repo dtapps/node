@@ -257,24 +257,33 @@ else
 fi
 
 # ---------- 读上一次状态 ----------
+# 判定「读取成功」只看 CLI 退出码 + 输出形状，不依赖某个字段文本（以前是 grep
+# 'status: 2'）：CLI 一改输出格式，那种写法就会把「正常读到列表」误判成「读取失败」，
+# 于是评论与周/月总结全部静默停发。空列表 `[]` 是合法结果（还没评论过）。
 PREV_STATE=""
 HISTORY_OK=yes
 if [ "${IS_NEW}" = no ]; then
+  comments_rc=0
   cnb issues list-issue-comments \
     --repo "${REPO}" \
     --number "${NUMBER}" \
     --sort -created \
     --page-size 50 \
-    >"${tmp}/comments.txt" 2>&1 || true
-  if grep -q 'status: 2' "${tmp}/comments.txt" 2>/dev/null; then
+    >"${tmp}/comments.txt" 2>&1 || comments_rc=$?
+  [ "${comments_rc}" -eq 0 ] || HISTORY_OK=no
+  # CLI 有时把报错写进 stdout 且退出码仍是 0：只认「以 [ 开头的列表」或空输出。
+  case "$(head -n 1 "${tmp}/comments.txt" 2>/dev/null | tr -d '[:space:]')" in
+    '['* | '') : ;;
+    *) HISTORY_OK=no ;;
+  esac
+  if [ "${HISTORY_OK}" = yes ]; then
     # 列表按创建时间倒序，第一条带标记的评论就是上一次构建的状态。
     # 标记后紧跟正文，截到第一个「 -->」；去掉标记尾部空格（值里可能带空格，
     # 如内置工具表），否则永远判为变化。
     PREV_STATE="$(sed -n 's/.*build-announce-state://p' "${tmp}/comments.txt" \
       | sed 's/ -->.*//' | sed 's/[[:space:]]*$//' | head -n 1)"
   else
-    HISTORY_OK=no
-    warn "读取历史评论失败，本次不评论（避免重复）"
+    warn "读取历史评论失败，本次不评论（避免重复）：$(head -n 3 "${tmp}/comments.txt" 2>/dev/null | tr '\n' ' ' || true)"
   fi
 fi
 

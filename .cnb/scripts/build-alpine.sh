@@ -30,7 +30,9 @@
 #   3. 必须 source 执行：##[set-output] 与 export 只在当前 shell 生效。
 #   4. 层缓存 = 先解析版本、再按版本构建（理由同 build-node.sh），按架构分开缓存。
 #
-# 依赖：docker buildx（CNB services: docker 自带）、jq 可选（体积精确求和）。
+# 依赖：docker buildx（CNB services: docker 自带）、
+#        curl（merge 阶段合并/提升标签走 Registry API，必需）、
+#        jq 可选（体积精确求和）。
 # ===================================================================
 
 set -eu
@@ -264,7 +266,10 @@ NODE_REAL="$(docker run --rm --platform "${PLATFORM}" "node:${BASE_REF}" node -v
   | sed 's/^v//' || true)"
 printf '%s' "${NODE_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
   || die "无法解析 node:${BASE_REF} 的 Node 版本（得到：${NODE_REAL:-空}），检查 Docker 服务与网络"
-BASE_DIGEST="$(docker buildx imagetools inspect "node:${BASE_REF}" \
+# 构建与 digest 都钉到解析出的确切版本：浮动标签可能在解析之后被上游改写，
+# 否则会出现「标签写 24.11.0、镜像里其实是 24.11.1」这种自相矛盾的产物。
+BASE_PIN="${NODE_REAL}-alpine"
+BASE_DIGEST="$(docker buildx imagetools inspect "node:${BASE_PIN}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
 [ -n "${BASE_DIGEST}" ] || BASE_DIGEST="unknown"
 MINOR="$(printf '%s' "${NODE_REAL}" | cut -d. -f1,2)"
@@ -329,10 +334,11 @@ if [ "${STAGE}" = "build" ]; then
 
   build_image() (
     mode=$1
+    # NODE_VERSION 传解析出的确切版本（不是 lts）：FROM 必须与标签、冒烟断言一致。
     set -- \
       -t "${IMAGE}:${STAMP}-linux-${ARCH}" \
       --platform "${PLATFORM}" \
-      --build-arg "NODE_VERSION=${NODE_VERSION}" \
+      --build-arg "NODE_VERSION=${NODE_REAL}" \
       --build-arg "IMAGE_VERSION=${STAMP}" \
       --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
       --build-arg "VCS_REF=${VCS_REF}" \
@@ -393,8 +399,13 @@ registry_auth() (
     printf 'Authorization: Basic %s\n' "${basic}"
     return 0
   fi
+  # realm 自带 query 时要用 & 追加，否则会拼出两个 ?，换不到 token。
+  case "${realm}" in
+    *"?"*) sep='&' ;;
+    *) sep='?' ;;
+  esac
   token="$(curl -sS -H "Authorization: Basic ${basic}" \
-    "${realm}?service=${service}&scope=repository:${REPO_PATH}:pull,push" \
+    "${realm}${sep}service=${service}&scope=repository:${REPO_PATH}:pull,push" \
     | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' | tr -d '\n' || true)"
   [ -n "${token}" ] || return 1
   printf 'Authorization: Bearer %s\n' "${token}"
@@ -519,7 +530,19 @@ INDEX_MEDIA="$(tr -d '\r' <"${MERGE_TMP}/amd64.hdr" \
 
 INDEX_DIGEST="$(put_manifest_body "${STAMP}" "${MERGE_TMP}/index.json" "${INDEX_MEDIA}")" \
   || die "合并 ${IMAGE}:${STAMP} 失败（Registry API PUT）"
-[ -n "${INDEX_DIGEST}" ] || die "合并 ${IMAGE}:${STAMP} 后没有返回 digest"
+# 制品库没回 Docker-Content-Digest 时直接读一次清单 digest：
+# 别把 put_manifest_body 的 unknown 写进元数据与 README 徽章。
+case "${INDEX_DIGEST}" in
+  sha256:*) : ;;
+  *)
+    INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
+      --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+    ;;
+esac
+case "${INDEX_DIGEST}" in
+  sha256:*) : ;;
+  *) die "合并 ${IMAGE}:${STAMP} 后取不到 digest（得到：${INDEX_DIGEST:-空}）" ;;
+esac
 for arch in amd64 arm64; do
   [ -n "$(manifest_digest_for "${IMAGE}:${STAMP}" "${arch}")" ] \
     || die "合并后的 ${IMAGE}:${STAMP} 缺少 linux/${arch} 条目"

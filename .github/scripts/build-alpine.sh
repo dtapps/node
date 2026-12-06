@@ -249,7 +249,10 @@ NODE_REAL="$(docker run --rm "node:${BASE_REF}" node -v 2>/dev/null \
   | sed 's/^v//' || true)"
 printf '%s' "${NODE_REAL}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
   || die "无法解析 node:${BASE_REF} 的 Node 版本（得到：${NODE_REAL:-空}），检查 Docker 服务与网络"
-BASE_DIGEST="$(docker buildx imagetools inspect "node:${BASE_REF}" \
+# 构建与 digest 都钉到解析出的确切版本：浮动标签可能在解析之后被上游改写，
+# 否则会出现「标签写 24.11.0、镜像里其实是 24.11.1」这种自相矛盾的产物。
+BASE_PIN="${NODE_REAL}-alpine"
+BASE_DIGEST="$(docker buildx imagetools inspect "node:${BASE_PIN}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
 [ -n "${BASE_DIGEST}" ] || BASE_DIGEST="unknown"
 MINOR="$(printf '%s' "${NODE_REAL}" | cut -d. -f1,2)"
@@ -311,10 +314,11 @@ if [ "${STAGE}" = "build" ]; then
 
   build_image() (
     mode=$1
+    # NODE_VERSION 传解析出的确切版本（不是 lts）：FROM 必须与标签、冒烟断言一致。
     set -- \
       -t "${IMAGE}:${STAMP}-linux-${ARCH}" \
       --platform "linux/${ARCH}" \
-      --build-arg "NODE_VERSION=${NODE_VERSION}" \
+      --build-arg "NODE_VERSION=${NODE_REAL}" \
       --build-arg "IMAGE_VERSION=${STAMP}" \
       --build-arg "IMAGE_SOURCE=https://github.com/${GITHUB_REPOSITORY}" \
       --build-arg "VCS_REF=${VCS_REF}" \
