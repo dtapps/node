@@ -4,18 +4,6 @@
 
 `ghcr.io/dtapps/node/alpine` / `docker.cnb.cool/dtapp/node/alpine`，基于官方 `node:lts-alpine`（musl）。
 
-## 镜像内容
-
-| 类别       | 内容                                              |
-|------------|---------------------------------------------------|
-| 运行时     | Node.js LTS、npm（musl 构建）                     |
-| 全局工具   | `pnpm`、`edgeone`、`wrangler`、`esa-cli`          |
-| 系统包     | `ca-certificates`、`curl`、`git`、`tzdata`（apk） |
-| 时区与语言 | `TZ=Asia/Shanghai`、`LANG`/`LC_ALL`=`C.UTF-8`     |
-| 入口       | `CMD ["sh"]`（BusyBox ash），默认用户 `root`      |
-
-工具版本策略与 Debian 版一致，见 [../node/README.md](../node/README.md)。
-
 ## 与 Debian 版的差异
 
 | 项       | Debian（`node`） | Alpine（`node/alpine`） |
@@ -26,6 +14,8 @@
 | 入口     | `bash`           | `sh`                    |
 | 体积     | 较大             | 较小                    |
 | 定时构建 | 每天 00:05       | 每天 00:35              |
+
+共用的工具链、版本策略与系统包见 [../common/toolchain.md](../common/toolchain.md)。
 
 ## 选择建议
 
@@ -40,15 +30,10 @@ docker run --rm -it ghcr.io/dtapps/node/alpine:latest sh
 docker run --rm ghcr.io/dtapps/node/alpine:latest sh -c 'node -v; pnpm -v; wrangler --version'
 ```
 
-## 本地构建
-
-```bash
-docker build -f .github/docker/Dockerfile.alpine -t node-alpine:local .
-docker run --rm node-alpine:local sh -c 'node -v; pnpm -v; edgeone --version; wrangler --version; esa-cli --version; date +%z'
-```
-
 ## 相关文档
 
-- 标签与元数据：[../node/images-and-tags.md](../node/images-and-tags.md)
-- 构建与缓存：[../node/build.md](../node/build.md)
-- GitHub Action：[../node/action.md](../node/action.md)
+- 工具链与通用行为：[../common/toolchain.md](../common/toolchain.md)
+- 本地构建 / CI 触发 / 缓存：[../common/build.md](../common/build.md)
+- 标签与元数据：[../common/images-and-tags.md](../common/images-and-tags.md)
+- GitHub Action：[../common/action.md](../common/action.md)
+- Debian 版：[../node/README.md](../node/README.md)

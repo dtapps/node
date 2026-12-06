@@ -1,6 +1,6 @@
 # GitHub Action：node-run
 
-根目录 `action.yml` 提供 composite action，在 `dtapps/node` 发布的镜像里执行命令。
+根目录 `action.yml` 提供 composite action，在 `dtapps/node` 发布的镜像（Debian / Alpine）里执行命令。
 
 ```yaml
 - uses: actions/checkout@v7
@@ -35,3 +35,4 @@
 
 - `image-tag` 用 `latest` / `<major.minor>` 会随标签提升漂移；要严格复现请传 digest。
 - 镜像不内置任何浏览器启动参数；需要 Chromium 的调用方请在 `env` 里传自己的配置。
+- 镜像工具链与精简策略见 [toolchain.md](toolchain.md)。

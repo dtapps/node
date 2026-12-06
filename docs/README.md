@@ -7,18 +7,21 @@
 | Node.js（Debian） | `ghcr.io/dtapps/node`        | Node LTS + npm + pnpm + edgeone / wrangler / esa-cli + git |
 | Node.js（Alpine） | `ghcr.io/dtapps/node/alpine` | 同上，基于 Alpine；直接 FROM 官方 `node:lts-alpine`        |
 
+两个镜像共用的内容放在 `common/`，镜像文件夹只写各自的差异。
+
 ## 先看哪一篇
 
-| 你要做的事                              | 看这里                                             |
-|-----------------------------------------|----------------------------------------------------|
-| 拉镜像、在项目里用                      | [node/README.md](node/README.md)                   |
-| 在 GitHub Actions 里用 composite action | [node/action.md](node/action.md)                   |
-| 本地构建、手动触发 CI                   | [node/build.md](node/build.md)                     |
-| 查标签、digest、固定产物                | [node/images-and-tags.md](node/images-and-tags.md) |
-| Alpine 版有什么不同                     | [alpine/README.md](alpine/README.md)               |
-| CNB 平台层（变量、地址、元数据）        | [cnb.md](cnb.md)                                   |
-| GitHub Actions / GHCR 平台层            | [github.md](github.md)                             |
-| 构建失败排查                            | [troubleshooting.md](troubleshooting.md)           |
+| 你要做的事                              | 看这里                                                                                     |
+|-----------------------------------------|--------------------------------------------------------------------------------------------|
+| 拉镜像、在项目里用                      | [node/README.md](node/README.md)（Debian）/ [alpine/README.md](alpine/README.md)（Alpine） |
+| 工具链、版本策略、git 包装              | [common/toolchain.md](common/toolchain.md)                                                 |
+| 在 GitHub Actions 里用 composite action | [common/action.md](common/action.md)                                                       |
+| 本地构建、手动触发 CI                   | [common/build.md](common/build.md)                                                         |
+| 查标签、digest、固定产物                | [common/images-and-tags.md](common/images-and-tags.md)                                     |
+| Alpine 版有什么不同                     | [alpine/README.md](alpine/README.md)                                                       |
+| CNB 平台层（变量、地址、元数据）        | [cnb.md](cnb.md)                                                                           |
+| GitHub Actions / GHCR 平台层            | [github.md](github.md)                                                                     |
+| 构建失败排查                            | [troubleshooting.md](troubleshooting.md)                                                   |
 
 ## 事实来源
 

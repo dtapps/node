@@ -22,7 +22,7 @@
 #
 #   标签契约与 CNB 完全一致（<node 版本> / <major.minor> / latest /
 #   <版本>-linux-{amd64,arm64}），详见 docs/github.md 与
-#   docs/node/images-and-tags.md。
+#   docs/common/images-and-tags.md。
 # ===================================================================
 # https://github.com/actions/runner-images
 # https://github.com/actions/checkout

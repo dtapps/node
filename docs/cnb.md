@@ -72,7 +72,7 @@ CNB 制品库不支持把镜像清单当 blob 读，`docker buildx imagetools cr
 
 ## 元数据与公告
 
-- `.cnb/annotation.json`（node）/ `.cnb/annotation-alpine.json`：digest、体积、Node 与工具版本、系统包版本等。字段见 [node/images-and-tags.md](node/images-and-tags.md#元数据)。
+- `.cnb/annotation.json`（node）/ `.cnb/annotation-alpine.json`：digest、体积、Node 与工具版本、系统包版本等。字段见 [common/images-and-tags.md](common/images-and-tags.md#元数据)。
 - 徽章：`https://cnb.cool/dtapp/node/-/badge/annotation/commit/latest/{key}`。
 - 构建记录：`announce-build.sh node|alpine` 在对应 Issue（`[镜像] <variant> 构建记录`）更新当前版本，版本变化时追加评论，周一 / 每月 1 号追加周 / 月总结。`allowFailure: true`，公告失败不影响构建结果。
 

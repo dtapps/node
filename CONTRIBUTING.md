@@ -74,9 +74,9 @@ docker build -f .cnb/docker/Dockerfile.alpine -t node-alpine:local .
 - [ ] 两份脚本的 `npm view` 版本解析逻辑一致（含 registry 来源）
 - [ ] `sh -n` 与 `shellcheck -s sh` 通过
 - [ ] 本地构建两个镜像成功，冒烟命令全部通过
-- [ ] `action.yml` 改动时 `image` / `image-tag` / `image-registry` 的映射与 `docs/node/action.md` 一致
+- [ ] `action.yml` 改动时 `image` / `image-tag` / `image-registry` 的映射与 `docs/common/action.md` 一致
 - [ ] 没有把 `.cnb/annotation*.json` / `.github/annotation*.json` 提交进去
-- [ ] 文档同步更新（至少 `docs/node/`、`docs/alpine/`；涉及平台行为时更新 `docs/cnb.md` / `docs/github.md`）
+- [ ] 文档同步更新（至少 `docs/common/`、`docs/node/`、`docs/alpine/`；涉及平台行为时更新 `docs/cnb.md` / `docs/github.md`）
 
 ## 提交信息
 

@@ -4,22 +4,11 @@
 
 `ghcr.io/dtapps/node` / `docker.cnb.cool/dtapp/node`，基于官方 `node:lts-trixie`。
 
-## 镜像内容
+## 特点
 
-| 类别       | 内容                                                                     |
-|------------|--------------------------------------------------------------------------|
-| 运行时     | Node.js LTS、npm                                                         |
-| 全局工具   | `pnpm`、`edgeone`、`wrangler`、`esa-cli`（均由 npm 全局安装）            |
-| 系统包     | `ca-certificates`、`curl`、`git`、`tzdata`（精简，不装 Python / 编译链） |
-| 时区与语言 | `TZ=Asia/Shanghai`、`LANG`/`LC_ALL`=`C.UTF-8`                            |
-| 工作目录   | 不设 `WORKDIR`；默认用户 `root`，入口 `bash`                             |
-| pnpm 配置  | `ignore-scripts=false`（允许依赖的 postinstall 运行）                    |
-
-版本策略：
-
-- 基座 `node:lts-trixie` 跟随最新 LTS；手动触发可传 `24` / `24.11` / `24.11.0` 钉版本。
-- `PNPM_VERSION` / `EDGEONE_VERSION` / `WRANGLER_VERSION` / `ESA_CLI_VERSION` 默认 `latest`，CI 构建前用 `npm view <pkg> version` 解析成具体版本再传 `--build-arg`；解析失败回退 `latest`。
-- 实际安装版本记录在元数据，不占标签，见 [images-and-tags.md](images-and-tags.md)。
+- 包管理 `apt` / `dpkg`，shell 与入口都是 `bash`。
+- glibc 环境，可以直接运行预编译原生二进制（`sharp`、`bcrypt`、旧版 native addon）。
+- 工具链、版本策略与 git 包装见 [../common/toolchain.md](../common/toolchain.md)。
 
 ## 使用
 
@@ -35,21 +24,10 @@ FROM ghcr.io/dtapps/node:latest
 RUN pnpm install --frozen-lockfile
 ```
 
-需要 `python3`、`make`、`g++` 才能编译的原生模块不在本镜像范围内：本镜像刻意保持精简。请在应用镜像里自行 `apt-get install` 这些依赖。
-
-## git 包装
-
-镜像内 `/usr/local/bin/git` 是一层薄包装，最终调用 `/usr/bin/git`。只有同时满足以下条件时才写入系统级 `safe.directory '*'`：
-
-- `CI=true`
-- `CNB=true`（CNB 侧）或 `GITHUB_ACTIONS=true`（GitHub 侧）
-- `GIT_SHIM_SAFE_DIRECTORY=true`（必须显式设置）
-
-其余情况原样透传，不改变本地 git 行为。
-
 ## 相关文档
 
-- 本地构建 / CI 触发 / 缓存：[build.md](build.md)
-- 标签与元数据：[images-and-tags.md](images-and-tags.md)
-- GitHub Action：[action.md](action.md)
+- 工具链与通用行为：[../common/toolchain.md](../common/toolchain.md)
+- 本地构建 / CI 触发 / 缓存：[../common/build.md](../common/build.md)
+- 标签与元数据：[../common/images-and-tags.md](../common/images-and-tags.md)
+- GitHub Action：[../common/action.md](../common/action.md)
 - Alpine 版：[../alpine/README.md](../alpine/README.md)
