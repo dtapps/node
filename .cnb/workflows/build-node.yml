@@ -121,8 +121,9 @@
     - *build_node_merge
 
 main:
-  # 每天 00:05（Asia/Shanghai）构建 node，与手动按钮共用上面的 job 定义。
-  'crontab: 5 0 * * *':
+  # 每周一、三、五 00:05（Asia/Shanghai）构建 node，与手动按钮共用上面的 job 定义。
+  # 周日 = 0，周一 = 1；GitHub 侧仍是每天构建，两平台定时频率不同。
+  'crontab: 5 0 * * 1,3,5':
     - *build_node_amd64
     - *build_node_arm64
     - *build_node_merge

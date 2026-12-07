@@ -13,7 +13,7 @@
 | shell    | `bash`           | `sh`（BusyBox）         |
 | 入口     | `bash`           | `sh`                    |
 | 体积     | 较大             | 较小                    |
-| 定时构建 | 每天 00:05       | 每天 00:35              |
+| 定时构建 | 00:05            | 01:05                   |
 
 共用的工具链、版本策略与系统包见 [../common/toolchain.md](../common/toolchain.md)。
 

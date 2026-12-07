@@ -32,9 +32,9 @@ name: build-alpine
 
 on:
   schedule:
-    # 每天 00:35 UTC，与 node（00:05 UTC）错开半小时，
+    # 每天 01:05 UTC，与 node（00:05 UTC）错开一小时，
     # 避免同时抢 registry 与构建节点的带宽。GitHub 的 cron 只按 UTC 解析。
-    - cron: '35 0 * * *'
+    - cron: '5 1 * * *'
   workflow_dispatch:
     inputs:
       version:

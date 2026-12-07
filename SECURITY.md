@@ -29,7 +29,7 @@ docker pull docker.cnb.cool/dtapp/node/alpine@sha256:<alpine_digest>
 
 ## 补丁节奏
 
-- 每天自动重建一次，两个镜像错开：`node`（CNB 00:05 Asia/Shanghai / GitHub 00:05 UTC）、`node/alpine`（CNB 00:35 Asia/Shanghai / GitHub 00:35 UTC）。
+- 定时自动重建：GitHub 每天一次（UTC），CNB 每周一、三、五一次（Asia/Shanghai）；两个镜像错开一小时：`node`（CNB 00:05 / GitHub 00:05）、`node/alpine`（CNB 01:05 / GitHub 01:05）。
 - 每次重建都会重新拉取上游基座、重新执行 `npm install -g`，因此上游重新推送同一 tag 时的安全修复能进入镜像。
 - Node 基座默认浮动标签（`node:lts-trixie` / `node:lts-alpine`），自动跟随最新 LTS；手动触发填 `version` 可钉住 `lts` / `24` / `24.11` / `24.11.0`。
 - 工具版本（pnpm、edgeone、wrangler、esa-cli）默认 `latest`，构建时用 `npm view <pkg> version` 解析成具体版本再传入；解析失败回退 `latest`。需要时可用 `--build-arg` 钉回具体版本。

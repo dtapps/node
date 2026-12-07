@@ -19,7 +19,7 @@ GitHub 侧构建两个独立镜像，推送到 `ghcr.io/dtapps/node` 与 `ghcr.i
 
 | 方式 | node                                | alpine         |
 |------|-------------------------------------|----------------|
-| 定时 | 每天 00:05 UTC                      | 每天 00:35 UTC |
+| 定时 | 每天 00:05 UTC                      | 每天 01:05 UTC |
 | 手动 | `workflow_dispatch`，可填 `version` | 同左           |
 
 `version` 留空跟随 `node:lts-trixie` / `node:lts-alpine`；也接受 `lts` / `24` / `24.11` / `24.11.0`，脚本内用正则校验后经 `env` 传入，不拼进命令行。
@@ -76,13 +76,13 @@ GitHub 侧不设镜像源：Node 基座、APT、npm 全走官方默认（`regist
 
 ## 与 CNB 的差异
 
-| 项         | GitHub                               | CNB                                  |
-|------------|--------------------------------------|--------------------------------------|
-| 构建方式   | 原生 amd64 / arm64 Runner 并行再合并 | 原生 amd64 / arm64 Runner 并行再合并 |
-| 镜像源     | 官方默认                             | 腾讯云 APT / npm                     |
-| 标签派生   | `imagetools create` + 重试           | Registry API 直接 PUT manifest       |
-| 元数据落地 | Step Summary + artifact              | `cnbcool/annotations` commit 元数据  |
-| 定时       | 00:05 / 00:35 UTC                    | 00:05 / 00:35 Asia/Shanghai          |
+| 项         | GitHub                               | CNB                                    |
+|------------|--------------------------------------|----------------------------------------|
+| 构建方式   | 原生 amd64 / arm64 Runner 并行再合并 | 原生 amd64 / arm64 Runner 并行再合并   |
+| 镜像源     | 官方默认                             | 腾讯云 APT / npm                       |
+| 标签派生   | `imagetools create` + 重试           | Registry API 直接 PUT manifest         |
+| 元数据落地 | Step Summary + artifact              | `cnbcool/annotations` commit 元数据    |
+| 定时       | 每天 00:05 / 01:05 UTC               | 周一/三/五 00:05 / 01:05 Asia/Shanghai |
 
 标签契约与冒烟断言两边必须一致；只改平台胶水（变量来源、镜像源、元数据落地）时各改各的。
 

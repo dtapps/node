@@ -20,11 +20,11 @@ CNB 侧构建两个独立镜像，推送到 `docker.cnb.cool/dtapp/node` 与 `do
 
 ## 触发
 
-| 方式       | node                           | alpine                      |
-|------------|--------------------------------|-----------------------------|
-| 定时       | 每天 00:05（Asia/Shanghai）    | 每天 00:35（Asia/Shanghai） |
-| 手动按钮   | `web_trigger_build_node`       | `web_trigger_build_alpine`  |
-| 按钮事件名 | 与 workflow 里的事件键逐字一致 | 同左                        |
+| 方式       | node                              | alpine                            |
+|------------|-----------------------------------|-----------------------------------|
+| 定时       | 周一/三/五 00:05（Asia/Shanghai） | 周一/三/五 01:05（Asia/Shanghai） |
+| 手动按钮   | `web_trigger_build_node`          | `web_trigger_build_alpine`        |
+| 按钮事件名 | 与 workflow 里的事件键逐字一致    | 同左                              |
 
 手动触发可填 `version`：留空跟随 Dockerfile 的 `lts`；也接受 `lts` / `24` / `24.11` / `24.11.0`（脚本正则校验）。
 

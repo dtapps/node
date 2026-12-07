@@ -46,12 +46,12 @@ docker run --rm node-alpine:local sh -c '
 
 ## CI 触发
 
-| 平台   | 镜像   | 定时                        | 手动                            | 入口                                 |
-|--------|--------|-----------------------------|---------------------------------|--------------------------------------|
-| CNB    | node   | 每天 00:05（Asia/Shanghai） | 按钮 `web_trigger_build_node`   | `.cnb/workflows/build-node.yml`      |
-| CNB    | alpine | 每天 00:35（Asia/Shanghai） | 按钮 `web_trigger_build_alpine` | `.cnb/workflows/build-alpine.yml`    |
-| GitHub | node   | 每天 00:05（UTC）           | `workflow_dispatch`             | `.github/workflows/build-node.yml`   |
-| GitHub | alpine | 每天 00:35（UTC）           | `workflow_dispatch`             | `.github/workflows/build-alpine.yml` |
+| 平台   | 镜像   | 定时                              | 手动                            | 入口                                 |
+|--------|--------|-----------------------------------|---------------------------------|--------------------------------------|
+| CNB    | node   | 周一/三/五 00:05（Asia/Shanghai） | 按钮 `web_trigger_build_node`   | `.cnb/workflows/build-node.yml`      |
+| CNB    | alpine | 周一/三/五 01:05（Asia/Shanghai） | 按钮 `web_trigger_build_alpine` | `.cnb/workflows/build-alpine.yml`    |
+| GitHub | node   | 每天 00:05（UTC）                 | `workflow_dispatch`             | `.github/workflows/build-node.yml`   |
+| GitHub | alpine | 每天 01:05（UTC）                 | `workflow_dispatch`             | `.github/workflows/build-alpine.yml` |
 
 手动触发可填 `version`：留空跟随 Dockerfile 的 `lts`；也接受 `lts` / `24` / `24.11` / `24.11.0`，脚本用正则校验。
 

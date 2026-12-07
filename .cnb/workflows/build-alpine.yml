@@ -121,9 +121,10 @@
     - *build_alpine_merge
 
 main:
-  # 每天 00:35（Asia/Shanghai）构建 alpine，与 node 错开半小时，避免同时抢
+  # 每周一、三、五 01:05（Asia/Shanghai）构建 alpine，与 node 错开一小时，避免同时抢
   # registry 与构建节点的带宽。与手动按钮共用上面的 job 定义。
-  'crontab: 35 0 * * *':
+  # 周日 = 0，周一 = 1；GitHub 侧仍是每天构建，两平台定时频率不同。
+  'crontab: 5 1 * * 1,3,5':
     - *build_alpine_amd64
     - *build_alpine_arm64
     - *build_alpine_merge
