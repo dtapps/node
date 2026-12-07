@@ -1,0 +1,108 @@
+# ===================================================================
+# CNB：原生 amd64 + arm64 并行构建 node/alpine/skill，再合并多架构清单
+#
+#   amd64 pipeline（cnb:arch:amd64）   → 推 <node 版本>-linux-amd64
+#   arm64 pipeline（cnb:arch:arm64:v8）→ 推 <node 版本>-linux-arm64
+#   merge pipeline（cnb:arch:amd64）   → 等两个架构就绪，合并成 <node 版本>，
+#                                        冒烟通过后提升 <major.minor> / latest
+#
+# node/alpine/skill 派生自 node/alpine 镜像：build 阶段直接 FROM 已发布的
+# node/alpine:<node 版本>，所以 alpine 流水线要先跑完并发布对应版本标签。
+# node/skill 由 build-skill.yml 负责。
+# ===================================================================
+
+.build_alpine_skill_amd64: &build_alpine_skill_amd64
+  name: build-alpine-skill-amd64
+  runner:
+    tags: cnb:arch:amd64 # 原生 amd64 Runner
+  services:
+    - docker # 启用 Docker 服务（用于 docker buildx/push）
+  imports:
+    - https://cnb.cool/dtapp/envs/-/blob/main/docker.yml # 引入环境变量/配置
+    - https://cnb.cool/dtapp/envs/-/blob/main/npc.yml # NPC 开关：NPC_ENABLED=true 才发构建记录 Issue
+    # 不要把 .cnb/scripts/build-alpine-skill.sh 放进 imports：imports 会对被引入的
+    # 文件做变量处理，脚本里的 ${...} 会被改写成带引号的字面量。
+  env:
+    STAGE: build
+    ARCH: amd64
+  stages:
+    - name: 构建并推送 amd64 镜像
+      script: |
+        source .cnb/scripts/build-alpine-skill.sh
+    - name: 通知合并流水线（amd64 就绪）
+      type: cnb:resolve
+      options:
+        key: build-alpine-skill-amd64
+
+.build_alpine_skill_arm64: &build_alpine_skill_arm64
+  name: build-alpine-skill-arm64
+  runner:
+    tags: cnb:arch:arm64:v8 # 原生 arm64 Runner
+  services:
+    - docker
+  imports:
+    - https://cnb.cool/dtapp/envs/-/blob/main/docker.yml
+    - https://cnb.cool/dtapp/envs/-/blob/main/npc.yml
+  env:
+    STAGE: build
+    ARCH: arm64
+  stages:
+    - name: 构建并推送 arm64 镜像
+      script: |
+        source .cnb/scripts/build-alpine-skill.sh
+    - name: 通知合并流水线（arm64 就绪）
+      type: cnb:resolve
+      options:
+        key: build-alpine-skill-arm64
+
+.build_alpine_skill_merge: &build_alpine_skill_merge
+  name: build-alpine-skill-merge
+  runner:
+    tags: cnb:arch:amd64
+  services:
+    - docker
+  imports:
+    - https://cnb.cool/dtapp/envs/-/blob/main/docker.yml
+    - https://cnb.cool/dtapp/envs/-/blob/main/npc.yml
+  env:
+    STAGE: merge
+  stages:
+    - name: 等待 amd64 镜像
+      type: cnb:await
+      options:
+        key: build-alpine-skill-amd64
+    - name: 等待 arm64 镜像
+      type: cnb:await
+      options:
+        key: build-alpine-skill-arm64
+    # 合并两个单架构 index 为多架构清单，冒烟通过后提升 minor / latest，
+    # 并写出 .cnb/annotation-alpine-skill.json 供后续两步使用。
+    - name: 合并清单、冒烟并提升标签
+      script: |
+        source .cnb/scripts/build-alpine-skill.sh
+    - name: 写入镜像元数据
+      image: cnbcool/annotations:latest
+      settings:
+        type: ADD
+        fromJsonFile: .cnb/annotation-alpine-skill.json
+    - name: 发布构建评论
+      if: |
+        [ "${NPC_ENABLED:-}" = "true" ]
+      image: cnbcool/cnb-cli
+      allowFailure: true
+      script: |
+        sh .cnb/scripts/announce-build.sh alpine-skill
+
+'**':
+  # 自定义按钮可触发的事件：web_trigger_build_alpine_skill
+  web_trigger_build_alpine_skill:
+    - *build_alpine_skill_amd64
+    - *build_alpine_skill_arm64
+    - *build_alpine_skill_merge
+
+main:
+  # 每周一、三、五 03:05（Asia/Shanghai）构建 node/alpine/skill，晚于 alpine（01:05）。
+  'crontab: 5 3 * * 1,3,5':
+    - *build_alpine_skill_amd64
+    - *build_alpine_skill_arm64
+    - *build_alpine_skill_merge

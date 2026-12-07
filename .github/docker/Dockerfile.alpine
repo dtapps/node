@@ -7,21 +7,30 @@
 #
 # 镜像内容：
 #   Node.js / npm（基座 node:lts-alpine）
-#   + pnpm
+#   + pnpm / yarn / bun（npm 全局）
+#   + deno（Alpine community 包；npm 包不支持 musl）
+#   + GitHub CLI（gh，官方 release 二进制）
+#   + CNB CLI（cnb，@cnbcool/cnb-cli）
 #   + edgeone / wrangler / esa-cli（EdgeOne Pages / Cloudflare Workers / 阿里云 ESA 部署 CLI）
-#   + ca-certificates / curl / git / tzdata，TZ=Asia/Shanghai 与 C.UTF-8
+#   + ca-certificates / curl / git / make / tzdata，TZ=Asia/Shanghai 与 C.UTF-8
 #   + git 包装（默认关；GitHub Actions 容器里给 GIT_SHIM_SAFE_DIRECTORY=true 才放开 safe.directory）
 #
-# 精简依赖：不安装 python3 / build-base 等编译链；需要编译 node-gyp 原生模块时
+# GitHub Release 默认直连 github.com（runner 在海外）；GITHUB_MIRROR 可覆盖。
+#
+# 技能商店 CLI（skillhub、clawhub、secure-skills）不在本镜像，见同目录 Dockerfile.alpine-skill。
+#
+# 精简依赖：不安装 build-base 等编译链，只补一个 make；需要编译 node-gyp 原生模块时
 # 由调用方自行 apk 补包。
 #
 # 工具版本默认 latest，构建时解析成具体版本再 --build-arg 传入（否则层缓存会把版本冻住）。
+# deno 例外：跟随 Alpine 仓库版本，不接受 --build-arg 钉版本。
 # ===================================================================
 
 ARG NODE_VERSION=lts
 FROM node:${NODE_VERSION}-alpine
 
 ARG TARGETPLATFORM
+ARG TARGETARCH
 
 ARG NODE_VERSION
 ARG IMAGE_VERSION=dev
@@ -29,8 +38,14 @@ ARG VCS_REF=unknown
 ARG BUILD_DATE=1970-01-01T00:00:00Z
 ARG BASE_DIGEST=unknown
 ARG IMAGE_SOURCE
+# GitHub Release 加速：GitHub 侧默认直连，传值可走镜像
+ARG GITHUB_MIRROR=
 
 ARG PNPM_VERSION=latest
+ARG YARN_VERSION=latest
+ARG BUN_VERSION=latest
+ARG GH_VERSION=latest
+ARG CNB_CLI_VERSION=latest
 ARG EDGEONE_VERSION=latest
 ARG WRANGLER_VERSION=latest
 ARG ESA_CLI_VERSION=latest
@@ -45,7 +60,9 @@ RUN set -eux; \
     apk_packages=" \
     ca-certificates \
     curl \
+    deno \
     git \
+    make \
     tzdata"; \
     apk add --no-cache ${apk_packages}; \
     ln -sf "/usr/share/zoneinfo/${TZ}" /etc/localtime; \
@@ -55,24 +72,79 @@ RUN set -eux; \
     echo "[${TARGETPLATFORM:-unknown}] --- apk 包版本 ---"; \
     for p in ${apk_packages}; do printf '%s=%s\n' "$p" "$(apk info -e -v "$p" 2>/dev/null || echo absent)"; done
 
-# 3. pnpm（GitHub runner 在海外，npm / pnpm 用官方默认源）
+# 3. pnpm / yarn / bun（GitHub runner 在海外，npm 用官方默认源）
+# deno 走 apk（npm 包的 deno 明确不支持 musl），其余 npm 全局安装。
 RUN set -eux; \
-    npm install -g pnpm@${PNPM_VERSION}; \
+    npm install -g \
+    pnpm@${PNPM_VERSION} \
+    yarn@${YARN_VERSION} \
+    bun@${BUN_VERSION}; \
     pnpm config set ignore-scripts false; \
-    echo "[${TARGETPLATFORM:-unknown}] --- pnpm 安装的 ---"; \
-    node -v && npm -v && pnpm -v
+    echo "[${TARGETPLATFORM:-unknown}] --- Node 工具链安装的 ---"; \
+    node -v && npm -v && pnpm -v && yarn --version && deno --version && bun --version
 
-# 4. 部署 CLI（npm 全局）：EdgeOne Pages / Cloudflare Workers / 阿里云 ESA
+# 4. GitHub CLI：官方 release 二进制（静态链接，Alpine musl 可直接跑）
+# 镜像优先、官方源兜底：GITHUB_MIRROR 为空时直接走 github.com；填了镜像则先镜像后官方。
+RUN set -eux; \
+    bases=''; \
+    if [ -n "${GITHUB_MIRROR}" ]; then bases="${GITHUB_MIRROR%/}/github.com"; fi; \
+    bases="${bases} https://github.com"; \
+    arch="${TARGETARCH:-amd64}"; \
+    tmp="$(mktemp -d)"; \
+    gh_ver="${GH_VERSION#v}"; \
+    if [ "${gh_ver}" = "latest" ]; then \
+      gh_ver=''; \
+      for base in ${bases}; do \
+        if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 \
+          -o "${tmp}/gh.atom" "${base}/cli/cli/releases.atom"; then \
+          gh_ver="$(grep -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+"' "${tmp}/gh.atom" \
+            | head -n 1 | sed 's|.*/tag/v||; s|"||')"; \
+          if [ -n "${gh_ver}" ]; then break; fi; \
+        fi; \
+      done; \
+    fi; \
+    [ -n "${gh_ver}" ] || { echo "无法解析 GitHub CLI 版本"; exit 1; }; \
+    got=''; \
+    for base in ${bases}; do \
+      url="${base}/cli/cli/releases/download/v${gh_ver}/gh_${gh_ver}_linux_${arch}.tar.gz"; \
+      if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 \
+        -o "${tmp}/gh.tar.gz" "${url}"; then \
+        got=1; \
+        break; \
+      fi; \
+    done; \
+    [ -n "${got}" ] || { echo "下载 GitHub CLI ${gh_ver}（linux_${arch}）失败"; exit 1; }; \
+    tar -xzf "${tmp}/gh.tar.gz" -C "${tmp}"; \
+    cp "${tmp}/gh_${gh_ver}_linux_${arch}/bin/gh" /usr/local/bin/gh; \
+    chmod 0755 /usr/local/bin/gh; \
+    rm -rf "${tmp}"; \
+    echo "[${TARGETPLATFORM:-unknown}] --- GitHub CLI 安装的 ---"; \
+    gh --version
+
+# 5. CNB CLI（npm 包，跑在镜像已有的 Node 上）
+RUN set -eux; \
+    cnb_ver="${CNB_CLI_VERSION#v}"; \
+    if [ "${cnb_ver}" = "latest" ]; then \
+      npm install -g @cnbcool/cnb-cli; \
+    else \
+      npm install -g "@cnbcool/cnb-cli@${cnb_ver}" \
+      || { echo "[${TARGETPLATFORM:-unknown}] npm 上没有 ${cnb_ver}，改用 @latest" >&2; npm install -g @cnbcool/cnb-cli; }; \
+    fi; \
+    rm -rf /root/.npm; \
+    echo "[${TARGETPLATFORM:-unknown}] --- CNB CLI 安装的 ---"; \
+    cnb --version
+
+# 6. 部署 CLI（npm 全局）：EdgeOne Pages / Cloudflare Workers / 阿里云 ESA
 RUN set -eux; \
     npm install -g edgeone@${EDGEONE_VERSION} wrangler@${WRANGLER_VERSION} esa-cli@${ESA_CLI_VERSION}; \
     rm -rf /root/.npm; \
     echo "[${TARGETPLATFORM:-unknown}] --- 部署 CLI 安装的 ---"; \
     npm ls -g --depth=0 || true
 
-# 5. 容器内 git 可按需放开（运行时判断，仅 GitHub Actions 容器）
+# 7. 容器内 git 可按需放开（运行时判断，仅 GitHub Actions 容器）
 COPY --chmod=0755 .github/docker/git-shim.sh /usr/local/bin/git
 
-# 6. 清空 apk 缓存
+# 8. 清空 apk 缓存
 RUN rm -rf /var/cache/apk/* /tmp/* /var/tmp/* /root/.npm /root/.cache
 
 LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
@@ -80,7 +152,7 @@ LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
     org.opencontainers.image.revision="${VCS_REF}" \
     org.opencontainers.image.created="${BUILD_DATE}" \
     org.opencontainers.image.version="${IMAGE_VERSION}" \
-    org.opencontainers.image.description="Node.js Alpine 构建环境：Node.js + npm + pnpm + edgeone、wrangler、esa-cli + git/curl/tzdata" \
+    org.opencontainers.image.description="Node.js Alpine 构建环境：Node.js + npm + pnpm / yarn / deno（apk）/ bun + gh / cnb + edgeone、wrangler、esa-cli + git/curl/make/tzdata" \
     org.opencontainers.image.licenses="MIT" \
     org.opencontainers.image.base.name="node:${NODE_VERSION}-alpine" \
     org.opencontainers.image.base.digest="${BASE_DIGEST}"

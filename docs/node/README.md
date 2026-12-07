@@ -14,7 +14,7 @@
 
 ```bash
 docker run --rm -it ghcr.io/dtapps/node:latest bash
-docker run --rm ghcr.io/dtapps/node:latest sh -c 'node -v; pnpm -v; wrangler --version'
+docker run --rm ghcr.io/dtapps/node:latest sh -c 'node -v; pnpm -v; yarn --version; deno --version; bun --version; gh --version; cnb --version; wrangler --version'
 ```
 
 作为基座：
@@ -22,6 +22,15 @@ docker run --rm ghcr.io/dtapps/node:latest sh -c 'node -v; pnpm -v; wrangler --v
 ```dockerfile
 FROM ghcr.io/dtapps/node:latest
 RUN pnpm install --frozen-lockfile
+```
+
+## 技能版
+
+`ghcr.io/dtapps/node/skill` 派生自本镜像（`FROM` 已发布的版本标签），在基础工具链之上只追加技能商店 CLI：`skillhub`、`clawhub`、`secure-skills`，以及 skillhub 需要的 `python3`。`gh` / `cnb` 由本镜像提供，技能镜像直接继承：
+
+```bash
+docker run --rm -it ghcr.io/dtapps/node/skill:latest bash
+docker run --rm ghcr.io/dtapps/node/skill:latest sh -c 'gh --version; cnb --version; skillhub --help >/dev/null && echo ok'
 ```
 
 ## 相关文档

@@ -3,8 +3,8 @@
 # 构建记录 Issue（CNB 专用）：每个镜像一条 Issue，构建完成后更新正文，
 # 版本号变化时追加一条评论。
 #
-# 为什么每个镜像一条、而不是每天一条：两个镜像就是两条常驻 Issue，历史都留在
-# 评论里，Issue 列表不会每天多出两条；版本没变的日子也不发「无变化」评论。
+# 为什么每个镜像一条、而不是每天一条：四个镜像就是四条常驻 Issue，历史都留在
+# 评论里，Issue 列表不会每天多出四条；版本没变的日子也不发「无变化」评论。
 #
 # 上一次版本记在评论开头的单行标记里（评论发出后删不掉，重跑也能读回来）：
 #   <!-- build-announce-state:node_version=24.11.0;tools=pnpm=10.20.0 ... -->
@@ -14,7 +14,7 @@
 # 每次读最近一条带标记的评论做 diff（list 按创建时间倒序，取第一条即可）。
 #
 # 用法（各 build-*.yml 的最后一个 stage 调用）：
-#   sh .cnb/scripts/announce-build.sh <node|alpine>
+#   sh .cnb/scripts/announce-build.sh <node|alpine|skill|alpine-skill>
 #
 # 依赖：cnbcool/cnb-cli 镜像里的 cnb 命令、CNB 注入的 CNB_TOKEN / CNB_REPO_SLUG，
 #       以及构建阶段写出的 .cnb/annotation[-<变体>].json（stage 共享工作区）。
@@ -33,18 +33,28 @@ skip() {
 
 variant="${1:-}"
 case "$variant" in
-  node | alpine) : ;;
-  *) skip "用法: sh .cnb/scripts/announce-build.sh <node|alpine>" ;;
+  node | alpine | skill | alpine-skill) : ;;
+  *) skip "用法: sh .cnb/scripts/announce-build.sh <node|alpine|skill|alpine-skill>" ;;
 esac
 
 REPO="${CNB_REPO_SLUG:-${CNB_REPO_SLUG_LOWERCASE:-}}"
 [ -n "$REPO" ] || skip "缺少 CNB_REPO_SLUG / CNB_REPO_SLUG_LOWERCASE，跳过构建公告"
 
-if [ "$variant" = "node" ]; then
-  ANNOTATION_FILE=".cnb/annotation.json"
-else
-  ANNOTATION_FILE=".cnb/annotation-${variant}.json"
-fi
+# annotation 的键前缀与文件名：alpine-skill 的键写成 alpine_skill_*（JSON 键里不用连字符）。
+case "$variant" in
+  node)
+    PREFIX="node"
+    ANNOTATION_FILE=".cnb/annotation.json"
+    ;;
+  alpine-skill)
+    PREFIX="alpine_skill"
+    ANNOTATION_FILE=".cnb/annotation-alpine-skill.json"
+    ;;
+  *)
+    PREFIX="$variant"
+    ANNOTATION_FILE=".cnb/annotation-${variant}.json"
+    ;;
+esac
 [ -f "$ANNOTATION_FILE" ] || skip "找不到 ${ANNOTATION_FILE}（构建元数据未生成），跳过构建公告"
 
 # 从 annotation 里取一个字符串字段。annotation 由构建脚本按「一行一个 key」写出，
@@ -81,7 +91,7 @@ fi
 trap 'rm -rf "${tmp}"' EXIT
 
 # ---------- 本次状态 ----------
-# 参与 diff 的字段：Node 版本 + 镜像内置的 pnpm / 部署 CLI 版本。
+# 参与 diff 的字段：Node 版本 + 镜像内置的工具版本（pnpm / yarn / deno / bun / gh / cnb / 部署 CLI 等）。
 # image_version 就是 Node 版本（标签也用 Node 版本），不重复记录。
 VERSION_KEYS="node_version tools"
 
@@ -147,11 +157,11 @@ for key in $VERSION_KEYS; do
 done
 [ -n "${STATE}" ] || skip "${ANNOTATION_FILE} 里没有可公告的版本字段，跳过构建公告"
 
-IMAGE_REF="$(json_string "${variant}_image")"
-DIGEST="$(json_string "${variant}_digest")"
-DIGEST_SHORT="$(json_string "${variant}_digest_short")"
-SIZE_AMD64="$(json_string "${variant}_size")"
-SIZE_ARM64="$(json_string "${variant}_size_arm64")"
+IMAGE_REF="$(json_string "${PREFIX}_image")"
+DIGEST="$(json_string "${PREFIX}_digest")"
+DIGEST_SHORT="$(json_string "${PREFIX}_digest_short")"
+SIZE_AMD64="$(json_string "${PREFIX}_size")"
+SIZE_ARM64="$(json_string "${PREFIX}_size_arm64")"
 BUILT_AT="$(json_string built_at)"
 [ -n "${BUILT_AT}" ] || BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 BUILT_AT_DISPLAY="$(display_time "${BUILT_AT}")"

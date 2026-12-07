@@ -5,6 +5,8 @@
 include:
   - .cnb/workflows/build-node.yml
   - .cnb/workflows/build-alpine.yml
+  - .cnb/workflows/build-skill.yml
+  - .cnb/workflows/build-alpine-skill.yml
   - https://cnb.cool/dtapp/ci-templates/-/blob/main/cnb-sechook.yml
   - https://cnb.cool/dtapp/ci-templates/-/blob/main/code-review.yml
   - https://cnb.cool/dtapp/ci-templates/-/blob/main/code-security-config.yml

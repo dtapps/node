@@ -177,14 +177,18 @@ version_value() (
   printf '%s\n' "${resolved_versions}" | sed -n "s/^${1}=//p" | head -n 1
 )
 
-# 在基础镜像里解析 npm 包的 latest 版本，输出 KEY=VALUE。
-# Alpine 基础镜像同样自带 node/npm，直接 `npm view`，不依赖 curl 是否安装。
+# 在基础镜像里解析 npm 包的 latest 版本与 gh 的 release 版本，输出 KEY=VALUE。
+# Alpine 基础镜像同样自带 node/npm，直接 `npm view` / `fetch`。
+# deno 走 apk（版本跟随 Alpine 仓库），不在这里解析。
 resolve_versions() {
   resolve_tmp="$(mktemp)"
   cat >"${resolve_tmp}" <<'RESOLVE_EOF'
 set -u
 for pair in \
   PNPM_VERSION=pnpm \
+  YARN_VERSION=yarn \
+  BUN_VERSION=bun \
+  CNB_CLI_VERSION=@cnbcool/cnb-cli \
   EDGEONE_VERSION=edgeone \
   WRANGLER_VERSION=wrangler \
   ESA_CLI_VERSION=esa-cli; do
@@ -197,11 +201,20 @@ for pair in \
   *) echo "无法解析 ${pkg} 版本（得到：${pkg_ver:-空}），本次用 latest" >&2 ;;
   esac
 done
+# gh 用 GitHub Releases 的 atom（GITHUB_MIRROR 为空则直连）
+if [ -n "${GITHUB_MIRROR}" ]; then gh_base="${GITHUB_MIRROR%/}/github.com"; else gh_base="https://github.com"; fi
+gh_ver="$(node -e 'const u=process.argv[1];fetch(u).then(r=>r.text()).then(t=>{const m=t.match(/releases\/tag\/v([0-9]+\.[0-9]+\.[0-9]+)/);if(!m)process.exit(1);console.log(m[1])}).catch(()=>process.exit(1))' \
+  "${gh_base}/cli/cli/releases.atom" 2>/dev/null || true)"
+case "${gh_ver}" in
+[0-9]*) printf 'GH_VERSION=%s\n' "${gh_ver}" ;;
+*) echo "无法解析 gh 版本（得到：${gh_ver:-空}），本次用 latest" >&2 ;;
+esac
 RESOLVE_EOF
   resolve_b64="$(base64 <"${resolve_tmp}" | tr -d '\n')"
   rm -f "${resolve_tmp}"
   docker run --rm --platform "${PLATFORM}" \
     -e "NPM_REGISTRY=${NPM_REGISTRY}" \
+    -e "GITHUB_MIRROR=${GITHUB_MIRROR}" \
     "node:${BASE_REF}" \
     sh -c "printf '%s' '${resolve_b64}' | base64 -d | sh"
 }
@@ -277,8 +290,11 @@ MINOR="$(printf '%s' "${NODE_REAL}" | cut -d. -f1,2)"
 # ---------- 3.1 解析工具版本（层缓存的前提） ----------
 DOCKERFILE_NPM_REGISTRY="$(read_npm_registry "$DOCKERFILE")"
 [ -n "${DOCKERFILE_NPM_REGISTRY}" ] || die "无法从 ${DOCKERFILE} 解析 npm registry"
-TOOL_VARS="PNPM_VERSION EDGEONE_VERSION WRANGLER_VERSION ESA_CLI_VERSION"
+TOOL_VARS="PNPM_VERSION YARN_VERSION BUN_VERSION GH_VERSION CNB_CLI_VERSION EDGEONE_VERSION WRANGLER_VERSION ESA_CLI_VERSION"
+# deno 不在构建参数里（apk 包跟随发行版），但元数据仍要记录镜像内实际版本
+META_TOOL_VARS="${TOOL_VARS} DENO_VERSION"
 NPM_REGISTRY="${DOCKERFILE_NPM_REGISTRY}"
+GITHUB_MIRROR="$(read_arg GITHUB_MIRROR "$DOCKERFILE")"
 
 resolved_versions=""
 if resolved_versions="$(with_heartbeat '解析工具版本' resolve_versions)"; then
@@ -307,6 +323,7 @@ info "STAMP        ${STAMP}"
 info "SOURCE       ${IMAGE_SOURCE}"
 info "BUILD_DATE   ${BUILD_DATE}"
 info "VCS_REF      ${VCS_REF}"
+info "MIRROR       ${GITHUB_MIRROR:-<直连 github.com>}"
 if [ -n "${ARCH}" ]; then info "ARCH         ${ARCH}"; fi
 
 # ---------- 5. 登录 ----------
@@ -343,7 +360,8 @@ if [ "${STAGE}" = "build" ]; then
       --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE}" \
       --build-arg "VCS_REF=${VCS_REF}" \
       --build-arg "BUILD_DATE=${BUILD_DATE}" \
-      --build-arg "BASE_DIGEST=${BASE_DIGEST}"
+      --build-arg "BASE_DIGEST=${BASE_DIGEST}" \
+      --build-arg "GITHUB_MIRROR=${GITHUB_MIRROR}"
     for var in ${TOOL_VARS}; do
       val="$(version_value "${var}")"
       [ -n "${val}" ] || val="latest"
@@ -558,13 +576,13 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     fail=""
     got="$(node -v | sed "s/^v//")"
     [ "$got" = "$EXPECT_NODE" ] || fail="$fail node-version($got)"
-    for b in node npm pnpm git curl edgeone wrangler esa-cli; do
+    for b in node npm pnpm yarn deno bun git curl gh cnb edgeone wrangler esa-cli; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     [ "$(date +%z)" = "+0800" ] || fail="$fail tz($(date +%z))"
     git_path="$(command -v git 2>/dev/null || true)"
     [ "$git_path" = "/usr/local/bin/git" ] || fail="$fail git-shim($git_path)"
-    for b in node npm pnpm edgeone wrangler esa-cli; do
+    for b in node npm pnpm yarn deno bun gh cnb edgeone wrangler esa-cli; do
       command -v "$b" >/dev/null 2>&1 || continue
       "$b" --version >/dev/null 2>&1 \
         || "$b" version >/dev/null 2>&1 \
@@ -575,7 +593,14 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     printf "TOOLVER node=%s\n" "$(node -v 2>/dev/null | sed "s/^v//" || true)"
     printf "TOOLVER npm=%s\n" "$(npm -v 2>/dev/null || true)"
     printf "TOOLVER pnpm=%s\n" "$(pnpm -v 2>/dev/null || true)"
+    printf "TOOLVER yarn=%s\n" "$(yarn --version 2>/dev/null || true)"
+    printf "TOOLVER deno=%s\n" "$(deno --version 2>/dev/null | head -n 1 | sed "s/^deno //; s/ .*//" || true)"
+    printf "TOOLVER bun=%s\n" "$(bun --version 2>/dev/null || true)"
+    printf "TOOLVER gh=%s\n" \
+      "$(gh --version 2>/dev/null | head -n 1 | sed "s/^gh version //; s/ .*//" || true)"
     npm_root="$(npm root -g 2>/dev/null || true)"
+    printf "TOOLVER cnb=%s\n" \
+      "$(node -p "require(process.argv[1]).version" "$npm_root/@cnbcool/cnb-cli/package.json" 2>/dev/null || true)"
     for p in edgeone wrangler esa-cli; do
       printf "TOOLVER %s=%s\n" "$p" \
         "$(node -p "require(process.argv[1]).version" "$npm_root/$p/package.json" 2>/dev/null || true)"
@@ -657,13 +682,18 @@ SIZE_ARM64="$(image_size_mb "${IMAGE}:${STAMP}" arm64)"
 
 TOOL_BINS="
 PNPM_VERSION=pnpm
+YARN_VERSION=yarn
+DENO_VERSION=deno
+BUN_VERSION=bun
+GH_VERSION=gh
+CNB_CLI_VERSION=cnb
 EDGEONE_VERSION=edgeone
 WRANGLER_VERSION=wrangler
 ESA_CLI_VERSION=esa-cli
 "
 TOOLS_SUMMARY=""
 TOOLS_JSON=""
-for var in ${TOOL_VARS}; do
+for var in ${META_TOOL_VARS}; do
   val="$(version_value "${var}")"
   bin="$(printf '%s\n' "${TOOL_BINS}" | sed -n "s/^${var}=//p" | head -n 1)"
   if [ -n "${bin}" ]; then

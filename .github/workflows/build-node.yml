@@ -79,7 +79,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: 准备 Runner
-        # 释放预装 SDK 的磁盘；amd64 / arm64 与两个镜像共用 .github/scripts/prepare.sh。
+        # 释放预装 SDK 的磁盘；amd64 / arm64 与四个镜像共用 .github/scripts/prepare.sh。
         run: sh .github/scripts/prepare.sh
 
       - name: 初始化 buildx

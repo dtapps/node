@@ -7,13 +7,20 @@
 #
 # 镜像内容：
 #   Node.js / npm（基座 node:lts-trixie）
-#   + pnpm
+#   + pnpm / yarn / deno / bun（npm 全局；deno/bun 的二进制由 npm 包的依赖包提供）
+#   + GitHub CLI（gh，官方 release 二进制）
+#   + CNB CLI（cnb，@cnbcool/cnb-cli）
 #   + edgeone / wrangler / esa-cli（EdgeOne Pages / Cloudflare Workers / 阿里云 ESA 部署 CLI）
-#   + ca-certificates / curl / git / tzdata，TZ=Asia/Shanghai 与 C.UTF-8
+#   + ca-certificates / curl / git / make / tzdata，TZ=Asia/Shanghai 与 C.UTF-8
 #   + git 包装（默认关；CNB 流水线容器里给 GIT_SHIM_SAFE_DIRECTORY=true 才放开 safe.directory）
 #
-# 精简依赖：不安装 python3 / gcc / make 等编译链；需要编译 node-gyp 原生模块时
-# 由调用方自行 apk/apt 补包。
+# GitHub Release 下载默认走 DaoCloud 镜像（CNB 在国内），可用 GITHUB_MIRROR 覆盖；
+# 传空值 = 直连 github.com。
+#
+# 技能商店 CLI（skillhub、clawhub、secure-skills）不在本镜像，见同目录 Dockerfile.skill。
+#
+# 精简依赖：不安装 python3 / gcc / g++ 等编译链，只补一个 make；需要编译 node-gyp
+# 原生模块时由调用方自行 apt 补包。
 #
 # 工具版本默认 latest，构建时解析成具体版本再 --build-arg 传入（否则层缓存会把版本冻住）。
 # ===================================================================
@@ -26,6 +33,8 @@ FROM node:${NODE_VERSION}-${DEBIAN_VERSION}
 
 # BuildKit 自动提供的目标平台（linux/amd64、linux/arm64 …）
 ARG TARGETPLATFORM
+# BuildKit 自动提供的目标架构（amd64 / arm64），用于挑 GitHub CLI 二进制
+ARG TARGETARCH
 
 # FROM 之前声明的 ARG 在构建阶段不可见，必须在此重新声明才能用于 LABEL
 ARG NODE_VERSION
@@ -38,12 +47,19 @@ ARG BUILD_DATE=1970-01-01T00:00:00Z
 ARG BASE_DIGEST=unknown
 # 本镜像所在的代码仓库（OCI source/url），由构建脚本传入
 ARG IMAGE_SOURCE
+# GitHub Release 加速：默认 DaoCloud 镜像（CNB 侧）；传空 = 直连 github.com
+ARG GITHUB_MIRROR=https://files.m.daocloud.io
 
 # 工具版本：默认 latest，CI 会先解析成具体版本号再传进来。
-# latest 的解析渠道（npm registry）：
-#   pnpm / edgeone / wrangler / esa-cli
-# https://github.com/pnpm/pnpm/releases
+# latest 的解析渠道：
+#   npm registry：pnpm / yarn / deno / bun / @cnbcool/cnb-cli / edgeone / wrangler / esa-cli
+#   GitHub releases：gh
 ARG PNPM_VERSION=latest
+ARG YARN_VERSION=latest
+ARG DENO_VERSION=latest
+ARG BUN_VERSION=latest
+ARG GH_VERSION=latest
+ARG CNB_CLI_VERSION=latest
 ARG EDGEONE_VERSION=latest
 ARG WRANGLER_VERSION=latest
 ARG ESA_CLI_VERSION=latest
@@ -58,13 +74,14 @@ RUN sed -i 's|deb.debian.org|mirrors.cloud.tencent.com|g' /etc/apt/sources.list.
     || sed -i 's|deb.debian.org|mirrors.cloud.tencent.com|g' /etc/apt/sources.list
 
 # 3. 安装基础工具（含 tzdata，配合上面的 TZ）
-# 精简依赖：只装证书 / 下载 / 版本控制 / 时区四件套，不装 python3 与编译链。
+# 精简依赖：证书 / 下载 / 版本控制 / 时区四件套 + make，不装 python3 与编译器。
 RUN set -eu; \
     export DEBIAN_FRONTEND=noninteractive; \
     apt_packages=" \
     ca-certificates \
     curl \
     git \
+    make \
     tzdata"; \
     apt-get update; \
     apt-get install -y --no-install-recommends ${apt_packages}; \
@@ -75,17 +92,74 @@ RUN set -eu; \
     echo "[${TARGETPLATFORM:-unknown}] --- apt 包版本 ---"; \
     dpkg-query -W ${apt_packages}
 
-# 4. pnpm（npm registry 换成腾讯云）
-# ignore-scripts=false：允许依赖执行安装脚本（与上游 pnpm 默认行为一致）。
+# 4. pnpm / yarn / deno / bun（npm registry 换成腾讯云）
+# ignore-scripts=false：允许依赖执行安装脚本（pnpm 与 bun / deno 的 npm 包都靠它落地二进制）。
+# deno / bun 的 npm 包只负责从依赖包复制对应架构的二进制，不再单独访问 GitHub。
 RUN set -eux; \
     npm config set registry https://mirrors.cloud.tencent.com/npm/; \
-    npm install -g pnpm@${PNPM_VERSION}; \
+    npm install -g \
+    pnpm@${PNPM_VERSION} \
+    yarn@${YARN_VERSION} \
+    deno@${DENO_VERSION} \
+    bun@${BUN_VERSION}; \
     pnpm config set registry https://mirrors.cloud.tencent.com/npm/; \
     pnpm config set ignore-scripts false; \
-    echo "[${TARGETPLATFORM:-unknown}] --- pnpm 安装的 ---"; \
-    node -v && npm -v && pnpm -v
+    echo "[${TARGETPLATFORM:-unknown}] --- Node 工具链安装的 ---"; \
+    node -v && npm -v && pnpm -v && yarn --version && deno --version && bun --version
 
-# 5. 部署 CLI（npm 全局）：EdgeOne Pages / Cloudflare Workers / 阿里云 ESA
+# 5. GitHub CLI：官方 release 二进制（发行版仓库里的 gh 太旧，故意不用）
+# 镜像优先、官方源兜底：GITHUB_MIRROR 有值（CNB 侧指向 DaoCloud）时先走镜像，
+# 镜像没缓存到该版本的资产再试一次 github.com；为空则直接走官方源。
+RUN set -eux; \
+    bases=''; \
+    if [ -n "${GITHUB_MIRROR}" ]; then bases="${GITHUB_MIRROR%/}/github.com"; fi; \
+    bases="${bases} https://github.com"; \
+    arch="${TARGETARCH:-amd64}"; \
+    tmp="$(mktemp -d)"; \
+    gh_ver="${GH_VERSION#v}"; \
+    if [ "${gh_ver}" = "latest" ]; then \
+      gh_ver=''; \
+      for base in ${bases}; do \
+        if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 \
+          -o "${tmp}/gh.atom" "${base}/cli/cli/releases.atom"; then \
+          gh_ver="$(grep -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+"' "${tmp}/gh.atom" \
+            | head -n 1 | sed 's|.*/tag/v||; s|"||')"; \
+          if [ -n "${gh_ver}" ]; then break; fi; \
+        fi; \
+      done; \
+    fi; \
+    [ -n "${gh_ver}" ] || { echo "无法解析 GitHub CLI 版本"; exit 1; }; \
+    got=''; \
+    for base in ${bases}; do \
+      url="${base}/cli/cli/releases/download/v${gh_ver}/gh_${gh_ver}_linux_${arch}.tar.gz"; \
+      if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 \
+        -o "${tmp}/gh.tar.gz" "${url}"; then \
+        got=1; \
+        break; \
+      fi; \
+    done; \
+    [ -n "${got}" ] || { echo "下载 GitHub CLI ${gh_ver}（linux_${arch}）失败"; exit 1; }; \
+    tar -xzf "${tmp}/gh.tar.gz" -C "${tmp}"; \
+    cp "${tmp}/gh_${gh_ver}_linux_${arch}/bin/gh" /usr/local/bin/gh; \
+    chmod 0755 /usr/local/bin/gh; \
+    rm -rf "${tmp}"; \
+    echo "[${TARGETPLATFORM:-unknown}] --- GitHub CLI 安装的 ---"; \
+    gh --version
+
+# 6. CNB CLI（npm 包，跑在镜像已有的 Node 上）
+RUN set -eux; \
+    cnb_ver="${CNB_CLI_VERSION#v}"; \
+    if [ "${cnb_ver}" = "latest" ]; then \
+      npm install -g @cnbcool/cnb-cli; \
+    else \
+      npm install -g "@cnbcool/cnb-cli@${cnb_ver}" \
+      || { echo "[${TARGETPLATFORM:-unknown}] npm 上没有 ${cnb_ver}，改用 @latest" >&2; npm install -g @cnbcool/cnb-cli; }; \
+    fi; \
+    rm -rf /root/.npm; \
+    echo "[${TARGETPLATFORM:-unknown}] --- CNB CLI 安装的 ---"; \
+    cnb --version
+
+# 7. 部署 CLI（npm 全局）：EdgeOne Pages / Cloudflare Workers / 阿里云 ESA
 # esa-cli 会同时提供 esa 与 esa-cli 两个命令，冒烟只断言 esa-cli。
 RUN set -eux; \
     npm install -g edgeone@${EDGEONE_VERSION} wrangler@${WRANGLER_VERSION} esa-cli@${ESA_CLI_VERSION}; \
@@ -93,13 +167,13 @@ RUN set -eux; \
     echo "[${TARGETPLATFORM:-unknown}] --- 部署 CLI 安装的 ---"; \
     npm ls -g --depth=0 || true
 
-# 6. 容器内 git 可按需放开（运行时判断，仅 CNB 流水线容器）
+# 8. 容器内 git 可按需放开（运行时判断，仅 CNB 流水线容器）
 # 工作区以 bind mount 挂进容器（属主是宿主用户，容器内是 root），git 会以 dubious
 # ownership 拒绝操作。开关默认关：只有 CI=true + CNB=true + GIT_SHIM_SAFE_DIRECTORY=true
 # 才登记 safe.directory，随后 exec /usr/bin/git。
 COPY --chmod=0755 .cnb/docker/git-shim.sh /usr/local/bin/git
 
-# 7. 清空 apt 缓存
+# 9. 清空 apt 缓存
 RUN apt-get autoremove -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /root/.npm
@@ -112,7 +186,7 @@ LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
     org.opencontainers.image.revision="${VCS_REF}" \
     org.opencontainers.image.created="${BUILD_DATE}" \
     org.opencontainers.image.version="${IMAGE_VERSION}" \
-    org.opencontainers.image.description="Node.js 构建环境：Node.js + npm + pnpm + edgeone、wrangler、esa-cli + git/curl/tzdata" \
+    org.opencontainers.image.description="Node.js 构建环境：Node.js + npm + pnpm / yarn / deno / bun + gh / cnb + edgeone、wrangler、esa-cli + git/curl/make/tzdata" \
     org.opencontainers.image.licenses="MIT" \
     org.opencontainers.image.base.name="node:${NODE_VERSION}-${DEBIAN_VERSION}" \
     org.opencontainers.image.base.digest="${BASE_DIGEST}"

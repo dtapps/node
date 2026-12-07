@@ -6,14 +6,15 @@
 
 ## 与 Debian 版的差异
 
-| 项       | Debian（`node`） | Alpine（`node/alpine`） |
-|----------|------------------|-------------------------|
-| libc     | glibc            | musl                    |
-| 包管理   | apt / dpkg       | apk                     |
-| shell    | `bash`           | `sh`（BusyBox）         |
-| 入口     | `bash`           | `sh`                    |
-| 体积     | 较大             | 较小                    |
-| 定时构建 | 00:05            | 01:05                   |
+| 项       | Debian（`node`） | Alpine（`node/alpine`）         |
+|----------|------------------|---------------------------------|
+| libc     | glibc            | musl                            |
+| 包管理   | apt / dpkg       | apk                             |
+| shell    | `bash`           | `sh`（BusyBox）                 |
+| 入口     | `bash`           | `sh`                            |
+| deno     | npm 包（最新版） | apk community（版本跟随发行版） |
+| 体积     | 较大             | 较小                            |
+| 定时构建 | 00:05            | 01:05                           |
 
 共用的工具链、版本策略与系统包见 [../common/toolchain.md](../common/toolchain.md)。
 
@@ -27,7 +28,16 @@
 
 ```bash
 docker run --rm -it ghcr.io/dtapps/node/alpine:latest sh
-docker run --rm ghcr.io/dtapps/node/alpine:latest sh -c 'node -v; pnpm -v; wrangler --version'
+docker run --rm ghcr.io/dtapps/node/alpine:latest sh -c 'node -v; pnpm -v; yarn --version; deno --version; bun --version; gh --version; cnb --version; wrangler --version'
+```
+
+## 技能版
+
+`ghcr.io/dtapps/node/alpine/skill` 派生自本镜像（`FROM` 已发布的版本标签），只追加 `skillhub`、`clawhub`、`secure-skills`、`python3` 与 `bash`（skillhub 安装脚本 / 运行时需要）。`gh` / `cnb` 由本镜像提供：
+
+```bash
+docker run --rm -it ghcr.io/dtapps/node/alpine/skill:latest bash
+docker run --rm ghcr.io/dtapps/node/alpine/skill:latest sh -c 'gh --version; cnb --version; skillhub --help >/dev/null && echo ok'
 ```
 
 ## 相关文档

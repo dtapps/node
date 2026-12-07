@@ -49,10 +49,25 @@ docker run --rm -e CI=true -e GITHUB_ACTIONS=true -e GIT_SHIM_SAFE_DIRECTORY=tru
 
 **原生模块编译失败（node-gyp）**
 
-两个镜像都不带 Python / 编译链：
+基础镜像（`node` / `node/alpine`）都不带 Python / 编译链：
 
 - Debian：`apt-get install -y python3 make g++`
 - Alpine：`apk add --no-cache python3 make g++`
+
+技能镜像只多一个 `python3`（Alpine 还有 `bash`），是 skillhub 的运行时，并没有 `g++`；需要 node-gyp 时同样自己补编译链。
+
+**基础镜像里 `gh` / `cnb` 缺失或版本报错**
+
+- `gh` 从 GitHub Releases 下载官方二进制。构建日志里 `gh_<ver>_linux_<arch>.tar.gz` 404 通常是 `TARGETARCH` 为空或镜像地址不可用；手动构建时显式传 `--build-arg TARGETARCH=amd64|arm64`。
+- CNB 侧 `gh` 默认经 `GITHUB_MIRROR=https://files.m.daocloud.io` 下载；代理不可用时传 `--build-arg GITHUB_MIRROR=` 直连。
+- `cnb` 是 npm 包 `@cnbcool/cnb-cli`，装不上先看 registry。
+- 基础镜像的版本 ARG 是 `PNPM_VERSION` / `YARN_VERSION` / `DENO_VERSION` / `BUN_VERSION` / `GH_VERSION` / `CNB_CLI_VERSION` / `EDGEONE_VERSION` / `WRANGLER_VERSION` / `ESA_CLI_VERSION`，钉版本用 `--build-arg`。Alpine 的 `deno` 是 apk 包，不能钉版本。
+
+**技能镜像里 `skillhub` / `clawhub` / `secure-skills` 缺失或版本报错**
+
+- `skillhub` 由官方安装脚本落到 `/root/.skillhub` 与 `/root/.local/bin/skillhub`，镜像已把 `/root/.local/bin` 加到 `PATH`。非 root 用户运行时要自己补 `PATH`。
+- 技能镜像的版本 ARG 是 `CLAWHUB_VERSION` / `SECURE_SKILLS_VERSION` / `SKILLHUB_VERSION`；`gh` / `cnb` 随基础镜像，不在这里钉。
+- 技能镜像依赖基础镜像的版本标签。拉不到基座时先确认 `node` / `node/alpine` 已发布对应标签，或手动传 `--build-arg BASE_IMAGE=<仓库地址> --build-arg NODE_VERSION=<node 版本>`。
 
 **`edgeone` / `wrangler` / `esa-cli` 报未登录**
 
@@ -60,4 +75,4 @@ docker run --rm -e CI=true -e GITHUB_ACTIONS=true -e GIT_SHIM_SAFE_DIRECTORY=tru
 
 ## 冒烟断言失败
 
-构建脚本在推完版本标签后才跑冒烟，失败即中止、不提升 `<major.minor>` / `latest`。按日志里的 `SMOKE_*` 行定位：常见原因是 Node 版本与基座不一致、某个 CLI 安装失败、或 `date +%z` 不是 `+0800`。
+构建脚本在推完版本标签后才跑冒烟，失败即中止、不提升 `<major.minor>` / `latest`。按日志里的 `SMOKE_*` 行定位：常见原因是 Node 版本与基座不一致、某个 CLI 安装失败、或 `date +%z` 不是 `+0800`。基础镜像会逐个检查 `pnpm` / `yarn` / `deno` / `bun` / `gh` / `cnb` 等能否执行，技能镜像再检查 `skillhub` / `clawhub` / `secure-skills`，失败信息里会带 `bin:<名字>` 或 `run:<名字>`。
