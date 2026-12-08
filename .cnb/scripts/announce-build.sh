@@ -3,8 +3,8 @@
 # 构建记录 Issue（CNB 专用）：每个镜像一条 Issue，构建完成后更新正文，
 # 版本号变化时追加一条评论。
 #
-# 为什么每个镜像一条、而不是每天一条：四个镜像就是四条常驻 Issue，历史都留在
-# 评论里，Issue 列表不会每天多出四条；版本没变的日子也不发「无变化」评论。
+# 为什么每个镜像一条、而不是每天一条：两个镜像就是两条常驻 Issue，历史都留在
+# 评论里，Issue 列表不会每天多出两条；版本没变的日子也不发「无变化」评论。
 #
 # 上一次版本记在评论开头的单行标记里（评论发出后删不掉，重跑也能读回来）：
 #   <!-- build-announce-state:node_version=24.11.0;tools=pnpm=10.20.0 ... -->
@@ -14,7 +14,7 @@
 # 每次读最近一条带标记的评论做 diff（list 按创建时间倒序，取第一条即可）。
 #
 # 用法（各 build-*.yml 的最后一个 stage 调用）：
-#   sh .cnb/scripts/announce-build.sh <node|alpine|skill|alpine-skill>
+#   sh .cnb/scripts/announce-build.sh <node|skill>
 #
 # 依赖：cnbcool/cnb-cli 镜像里的 cnb 命令、CNB 注入的 CNB_TOKEN / CNB_REPO_SLUG，
 #       以及构建阶段写出的 .cnb/annotation[-<变体>].json（stage 共享工作区）。
@@ -33,22 +33,18 @@ skip() {
 
 variant="${1:-}"
 case "$variant" in
-  node | alpine | skill | alpine-skill) : ;;
-  *) skip "用法: sh .cnb/scripts/announce-build.sh <node|alpine|skill|alpine-skill>" ;;
+  node | skill) : ;;
+  *) skip "用法: sh .cnb/scripts/announce-build.sh <node|skill>" ;;
 esac
 
 REPO="${CNB_REPO_SLUG:-${CNB_REPO_SLUG_LOWERCASE:-}}"
 [ -n "$REPO" ] || skip "缺少 CNB_REPO_SLUG / CNB_REPO_SLUG_LOWERCASE，跳过构建公告"
 
-# annotation 的键前缀与文件名：alpine-skill 的键写成 alpine_skill_*（JSON 键里不用连字符）。
+# annotation 的键前缀与文件名
 case "$variant" in
   node)
     PREFIX="node"
     ANNOTATION_FILE=".cnb/annotation.json"
-    ;;
-  alpine-skill)
-    PREFIX="alpine_skill"
-    ANNOTATION_FILE=".cnb/annotation-alpine-skill.json"
     ;;
   *)
     PREFIX="$variant"

@@ -7,8 +7,7 @@
 #   STAGE=merge  → 合并 amd64 / arm64 清单为 ghcr.io/<owner>/<repo>:<node 版本>，
 #                  派生单平台标签、冒烟、提升 <major.minor> / latest、写元数据
 #
-# node/alpine 是独立的 ghcr.io/<owner>/<repo>/alpine，由 build-alpine 工作流负责。
-# 两个镜像都直接 FROM 官方 node 镜像，彼此独立、无构建先后依赖。
+# 只构建 node 基础镜像，直接 FROM 官方 node:lts-trixie，无构建先后依赖。
 #
 # GitHub 侧独立实现，与 .cnb/scripts/build-node.sh 各自维护、不互相引用。
 # 两侧的标签规则、冒烟断言必须保持一致；平台胶水（变量来源、镜像源、元数据落地）
@@ -579,7 +578,7 @@ EOF
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {
-    printf '### Node.js 镜像（Debian）\n\n'
+    printf '### Node.js 镜像\n\n'
     printf '| 项目 | 值 |\n| --- | --- |\n'
     printf '| 镜像 | `%s:%s` |\n' "${IMAGE}" "${STAMP}"
     printf '| Node | `%s` |\n' "${NODE_REAL}"

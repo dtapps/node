@@ -2,8 +2,8 @@
 # ===================================================================
 # 构建前的 Runner 准备：释放 GitHub Runner 预装 SDK 占用的磁盘。
 #
-# 由 .github/workflows/build-{node,alpine}.yml 的 build job 调用，
-# linux/amd64 与 linux/arm64 两个原生 Runner、两个镜像共用这一份。
+# 由 .github/workflows/build-node.yml 与 build-skill.yml 的 build job 调用，
+# linux/amd64 与 linux/arm64 两个原生 Runner、两类镜像共用这一份。
 # merge job 只拉镜像跑冒烟，不需要额外磁盘，不调用本脚本。
 # ===================================================================
 

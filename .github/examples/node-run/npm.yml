@@ -21,7 +21,7 @@ jobs:
       - name: 在 node 镜像里构建
         uses: dtapps/node@main
         with:
-          # 镜像：node = Debian（默认）；command 由 /bin/sh -c 执行
+          # 镜像：node（默认）；command 由 /bin/sh -c 执行
           command: npm ci && npm run build
           # bin-dir 非空才上传 artifact（相对仓库根），目录为空会按
           # if-no-files-found: error 失败

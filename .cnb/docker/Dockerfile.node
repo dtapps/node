@@ -1,5 +1,5 @@
 # ===================================================================
-# Node.js 构建环境镜像（Debian trixie，CNB 侧）
+# Node.js 构建环境镜像（CNB 侧）
 #
 # 另一个平台各留一份：.github/docker/Dockerfile.node（不互相引用）。
 # 改镜像内容（装包、升级工具版本）时两处都要改；换 npm 源只改本文件——
@@ -69,7 +69,7 @@ ENV TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
 
-# 2. 替换 Debian APT 加速源（CNB 在国内）
+# 2. 替换 APT 加速源（CNB 在国内）
 RUN sed -i 's|deb.debian.org|mirrors.cloud.tencent.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null \
     || sed -i 's|deb.debian.org|mirrors.cloud.tencent.com|g' /etc/apt/sources.list
 

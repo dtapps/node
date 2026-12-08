@@ -65,9 +65,9 @@
       matchUpdateTypes: ["minor", "patch", "digest"],
       groupName: "Docker 基础镜像（非 major）",
     },
-    // node:lts-trixie / node:lts-alpine 是刻意使用的浮动标签：跟随最新 LTS，
+    // node:lts-trixie 是刻意使用的浮动标签：跟随最新 LTS，
     // 构建脚本会把 FROM 解析成具体 Node 版本再打标签。升级 Node 大版本需人工
-    // 同步修改两平台的 Dockerfile.node / Dockerfile.alpine 并验证冒烟断言，
+    // 同步修改两平台的 Dockerfile.node 并验证冒烟断言，
     // 因此不让 Renovate 自动跟进 node 镜像标签。
     {matchManagers: ["dockerfile"], matchPackageNames: ["node"], enabled: false},
   ],

@@ -110,8 +110,7 @@
 '**':
   # 自定义按钮可触发的事件：web_trigger_build_node
   # 三条 pipeline 并行：原生 amd64 / arm64 各构建一个架构，merge 等两者完成后
-  # 合并成多架构 <node 版本> 并发布。node/alpine 是另一个地址，由 build-alpine.yml
-  # 单独构建（直接 FROM 官方 node:lts-alpine，不依赖本流水线）。
+  # 合并成多架构 <node 版本> 并发布。
   #
   # 基座默认 node:lts-trixie（自动跟随最新 LTS），脚本解析出实际 Node 版本后
   # 直接用它当标签（同名标签每天覆盖），latest / minor 在冒烟通过后按 digest 提升。

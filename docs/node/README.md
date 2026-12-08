@@ -1,4 +1,4 @@
-# Node.js 镜像（Debian）
+# Node.js 镜像
 
 [![定时构建](https://cnb.cool/dtapp/node/-/badge/git/latest/ci/status/crontab)](https://cnb.cool/dtapp/node/-/pipeline) [![流水线配置](https://cnb.cool/dtapp/node/-/badge/git/latest/ci/pipeline-as-code)](https://cnb.cool/dtapp/node/-/blob/main/.cnb.yml) [![漏洞扫描](https://cnb.cool/dtapp/node/-/badge/security/vulnerability/full/latest)](https://cnb.cool/dtapp/node/-/security) ![基础镜像](https://img.shields.io/badge/base-node%3Alts--trixie-339933?logo=nodedotjs&logoColor=white) ![架构](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-informational) ![Node 版本](https://cnb.cool/dtapp/node/-/badge/annotation/commit/latest/node_version) ![镜像大小](https://cnb.cool/dtapp/node/-/badge/annotation/commit/latest/node_size) ![arm64 大小](https://cnb.cool/dtapp/node/-/badge/annotation/commit/latest/node_size_arm64) ![镜像摘要](https://cnb.cool/dtapp/node/-/badge/annotation/commit/latest/node_digest_short) ![镜像版本](https://cnb.cool/dtapp/node/-/badge/annotation/commit/latest/image_version)
 
@@ -39,4 +39,3 @@ docker run --rm ghcr.io/dtapps/node/skill:latest sh -c 'gh --version; cnb --vers
 - 本地构建 / CI 触发 / 缓存：[../common/build.md](../common/build.md)
 - 标签与元数据：[../common/images-and-tags.md](../common/images-and-tags.md)
 - GitHub Action：[../common/action.md](../common/action.md)
-- Alpine 版：[../alpine/README.md](../alpine/README.md)

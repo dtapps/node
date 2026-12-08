@@ -1,12 +1,11 @@
 # ===================================================================
-# GitHub Actions：构建并推送 node/skill 镜像（Debian）到 GHCR
+# GitHub Actions：构建并推送 node/skill 镜像到 GHCR
 #
-#   产物：ghcr.io/<owner>/<repo>/skill  → node/skill（Debian trixie）
+#   产物：ghcr.io/<owner>/<repo>/skill  → node/skill
 #
 #   派生镜像：直接 FROM 本仓库发布的 node 镜像（ghcr.io/<owner>/<repo>:<node 版本>），
 #   只追加技能商店 CLI（skillhub、clawhub、secure-skills）；gh / cnb 已含在基础镜像。
 #   因此 build-node.yml 要先跑完并发布对应版本标签。
-#   node/alpine/skill 由 build-alpine-skill.yml 负责。
 #
 #   实现：GitHub 侧独立维护一份（与 CNB 各自维护，不共用）
 #         · Dockerfile  .github/docker/Dockerfile.skill
@@ -30,7 +29,7 @@ name: build-skill
 
 on:
   schedule:
-    # 每天 02:05 UTC，晚于 node（00:05）与 alpine（01:05），确保基座已发布。
+    # 每天 02:05 UTC，晚于 node（00:05），确保基座已发布。
     - cron: '5 2 * * *'
   workflow_dispatch:
     inputs:
@@ -72,7 +71,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: 准备 Runner
-        # 释放预装 SDK 的磁盘；amd64 / arm64 与四个镜像共用 .github/scripts/prepare.sh。
+        # 释放预装 SDK 的磁盘；amd64 / arm64 与两个镜像共用 .github/scripts/prepare.sh。
         run: sh .github/scripts/prepare.sh
 
       - name: 初始化 buildx

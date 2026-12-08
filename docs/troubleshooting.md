@@ -43,31 +43,26 @@ docker run --rm -e CI=true -e GITHUB_ACTIONS=true -e GIT_SHIM_SAFE_DIRECTORY=tru
 
 包装只在 `GIT_SHIM_SAFE_DIRECTORY=true` 且 CI 平台变量匹配时写 `safe.directory '*'`，否则原样透传。
 
-**`Error loading shared library ... not found` / `GLIBC_x not found`**
-
-用了 Alpine 镜像但依赖需要 glibc 二进制。改用 `node`（Debian）版，或在应用镜像里补兼容层。
-
 **原生模块编译失败（node-gyp）**
 
-基础镜像（`node` / `node/alpine`）都不带 Python / 编译链：
+基础镜像不带 Python / 编译链：
 
-- Debian：`apt-get install -y python3 make g++`
-- Alpine：`apk add --no-cache python3 make g++`
+- `apt-get install -y python3 make g++`
 
-技能镜像只多一个 `python3`（Alpine 还有 `bash`），是 skillhub 的运行时，并没有 `g++`；需要 node-gyp 时同样自己补编译链。
+技能镜像只多一个 `python3`，是 skillhub 的运行时，并没有 `g++`；需要 node-gyp 时同样自己补编译链。
 
 **基础镜像里 `gh` / `cnb` 缺失或版本报错**
 
 - `gh` 从 GitHub Releases 下载官方二进制。构建日志里 `gh_<ver>_linux_<arch>.tar.gz` 404 通常是 `TARGETARCH` 为空或镜像地址不可用；手动构建时显式传 `--build-arg TARGETARCH=amd64|arm64`。
-- CNB 侧 `gh` 默认经 `GITHUB_MIRROR=https://files.m.daocloud.io` 下载；代理不可用时传 `--build-arg GITHUB_MIRROR=` 直连。
+- CNB 侧 `gh` 默认经 `GITHUB_MIRROR=https://files.m.daocloud.io` 下载，镜像没缓存到该版本时会自动回退官方源；代理整体不可用时传 `--build-arg GITHUB_MIRROR=` 直连。
 - `cnb` 是 npm 包 `@cnbcool/cnb-cli`，装不上先看 registry。
-- 基础镜像的版本 ARG 是 `PNPM_VERSION` / `YARN_VERSION` / `DENO_VERSION` / `BUN_VERSION` / `GH_VERSION` / `CNB_CLI_VERSION` / `EDGEONE_VERSION` / `WRANGLER_VERSION` / `ESA_CLI_VERSION`，钉版本用 `--build-arg`。Alpine 的 `deno` 是 apk 包，不能钉版本。
+- 基础镜像的版本 ARG 是 `PNPM_VERSION` / `YARN_VERSION` / `DENO_VERSION` / `BUN_VERSION` / `GH_VERSION` / `CNB_CLI_VERSION` / `EDGEONE_VERSION` / `WRANGLER_VERSION` / `ESA_CLI_VERSION`，钉版本用 `--build-arg`。
 
 **技能镜像里 `skillhub` / `clawhub` / `secure-skills` 缺失或版本报错**
 
 - `skillhub` 由官方安装脚本落到 `/root/.skillhub` 与 `/root/.local/bin/skillhub`，镜像已把 `/root/.local/bin` 加到 `PATH`。非 root 用户运行时要自己补 `PATH`。
 - 技能镜像的版本 ARG 是 `CLAWHUB_VERSION` / `SECURE_SKILLS_VERSION` / `SKILLHUB_VERSION`；`gh` / `cnb` 随基础镜像，不在这里钉。
-- 技能镜像依赖基础镜像的版本标签。拉不到基座时先确认 `node` / `node/alpine` 已发布对应标签，或手动传 `--build-arg BASE_IMAGE=<仓库地址> --build-arg NODE_VERSION=<node 版本>`。
+- 技能镜像依赖基础镜像的版本标签。拉不到基座时先确认 `node` 已发布对应标签，或手动传 `--build-arg BASE_IMAGE=<仓库地址> --build-arg NODE_VERSION=<node 版本>`。
 
 **`edgeone` / `wrangler` / `esa-cli` 报未登录**
 

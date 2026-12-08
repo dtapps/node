@@ -1,10 +1,7 @@
 # ===================================================================
-# GitHub Actions：构建并推送 Node.js 基础镜像（Debian）到 GHCR
+# GitHub Actions：构建并推送 Node.js 基础镜像到 GHCR
 #
-#   产物：ghcr.io/<owner>/<repo>  → node（Debian trixie）
-#
-#   node/alpine 是另一个地址（ghcr.io/<owner>/<repo>/alpine），由
-#   build-alpine.yml 单独构建（直接 FROM 官方 node:lts-alpine，不依赖本工作流）。
+#   产物：ghcr.io/<owner>/<repo>  → node
 #
 #   实现：GitHub 侧独立维护一份（与 CNB 各自维护，不共用）
 #         · Dockerfile  .github/docker/Dockerfile.node
@@ -45,7 +42,7 @@ on:
 
 # contents: read   actions/checkout 检出源码。
 # packages: write  推镜像、写 buildcache-<arch> 缓存清单、imagetools create 派生/提升标签；
-#                  write 含 read，alpine 镜像独立写入自己的仓库路径。
+#                  write 含 read。
 # 显式声明后未列出的权限一律不授予；降成 read 会在推送阶段被拒。
 permissions:
   contents: read
@@ -79,7 +76,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: 准备 Runner
-        # 释放预装 SDK 的磁盘；amd64 / arm64 与四个镜像共用 .github/scripts/prepare.sh。
+        # 释放预装 SDK 的磁盘；amd64 / arm64 与两个镜像共用 .github/scripts/prepare.sh。
         run: sh .github/scripts/prepare.sh
 
       - name: 初始化 buildx

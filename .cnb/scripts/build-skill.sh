@@ -10,7 +10,7 @@
 #
 # 派生方式：直接 FROM 本仓库发布的 node 镜像（<registry>/<repo>:<node 版本>），
 # 只追加技能商店 CLI（skillhub、clawhub、secure-skills），不重复装 Node；gh / cnb 已在基础镜像。
-# 因此必须先有 node 镜像的对应版本标签；node/alpine/skill 由 build-alpine-skill 负责。
+# 因此必须先有 node 镜像的对应版本标签。
 #
 # CNB 侧独立实现，与 .github/scripts/build-skill.sh 各自维护、不互相引用。
 # 两侧的标签规则、冒烟断言必须保持一致；平台胶水（变量来源、镜像源、元数据落地）
@@ -201,7 +201,7 @@ for pair in \
   esac
 done
 # skillhub 不是 npm 包：版本取自官方 version.json。
-# 用 Node 自带的 fetch（基座一定带 node），不依赖 curl（Alpine 基座不保证有 curl）。
+# 用 Node 自带的 fetch（基座一定带 node），不依赖 runner 上额外装 curl / jq。
 sk_ver="$(node -e '
   fetch("https://skillhub-1388575217.cos.ap-guangzhou.myqcloud.com/version.json")
     .then((r) => r.json())

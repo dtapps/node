@@ -1,8 +1,8 @@
 branch:
   - buttons:
       - name: 打包 Node.js 镜像（多架构 amd64 + arm64）
-        description: 构建并推送 node 基础镜像（Node 版本：${version}，amd64 + arm64 多架构），产出版本、latest 与单平台标签；基于 Debian trixie，含 pnpm / yarn
-          / deno / bun / gh / cnb / edgeone / wrangler / esa-cli
+        description: 构建并推送 node 基础镜像（Node 版本：${version}，amd64 + arm64 多架构），产出版本、latest 与单平台标签；含 pnpm / yarn / deno / bun /
+          gh / cnb / edgeone / wrangler / esa-cli
         event: web_trigger_build_node # 触发的 CI 事件名
         permissions:
           roles:
@@ -13,22 +13,6 @@ branch:
           version:
             name: Node 版本
             description: 选填。Node 版本：留空 = 跟随 Dockerfile 的 NODE_VERSION（node:lts-trixie，自动跟随最新 LTS）；也可填 24 / 24.11 / 24.11.0
-            required: false
-            type: input
-            default: ''
-      - name: 打包 Node.js Alpine 镜像（多架构 amd64 + arm64）
-        description: 构建并推送 node/alpine（Node 版本：${version}，amd64 + arm64 多架构），产出版本、latest 与单平台标签；基于 Alpine，含 pnpm / yarn /
-          deno（apk） / bun / gh / cnb / edgeone / wrangler / esa-cli
-        event: web_trigger_build_alpine # 触发的 CI 事件名
-        permissions:
-          roles:
-            - owner
-            - master
-            - developer
-        inputs:
-          version:
-            name: Node 版本
-            description: 选填。Node 版本：留空 = 跟随 Dockerfile 的 NODE_VERSION（node:lts-alpine，自动跟随最新 LTS）；也可填 24 / 24.11 / 24.11.0
             required: false
             type: input
             default: ''
@@ -45,22 +29,6 @@ branch:
           version:
             name: 基座版本
             description: 选填。留空 = 用 node 镜像的 latest；也可填已发布的标签（24.11 / 24.11.0）
-            required: false
-            type: input
-            default: ''
-      - name: 打包 Node.js Alpine 技能镜像（多架构 amd64 + arm64）
-        description: 构建并推送 node/alpine/skill（基座版本：${version}，amd64 + arm64 多架构），基于 node/alpine 镜像追加 skillhub / clawhub / secure-skills（gh
-          / cnb 已含在基座）；需先有 node/alpine 对应版本标签
-        event: web_trigger_build_alpine_skill # 触发的 CI 事件名
-        permissions:
-          roles:
-            - owner
-            - master
-            - developer
-        inputs:
-          version:
-            name: 基座版本
-            description: 选填。留空 = 用 node/alpine 镜像的 latest；也可填已发布的标签（24.11 / 24.11.0）
             required: false
             type: input
             default: ''

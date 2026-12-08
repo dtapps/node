@@ -6,11 +6,9 @@
 #   本仓库自测用相对路径（先 actions/checkout）：
 #     uses: ./
 #
-#   四个镜像，由 image 输入选择（镜像由本仓库 CI 产出并推送）：
-#     node          → 根镜像：Node.js（Debian trixie）+ pnpm / yarn / deno / bun / gh / cnb + 部署 CLI
-#     alpine        → 子路径 /alpine：Node.js（Alpine）+ 同样的工具
-#     skill         → 子路径 /skill：node + skillhub / clawhub / secure-skills
-#     alpine-skill  → 子路径 /alpine/skill：node/alpine + 同样的技能 CLI
+#   两个镜像，由 image 输入选择（镜像由本仓库 CI 产出并推送）：
+#     node   → 根镜像：Node.js + pnpm / yarn / deno / bun / gh / cnb + 部署 CLI
+#     skill  → 子路径 /skill：node + skillhub / clawhub / secure-skills
 #
 #   分层契约（不要破坏）：
 #     · 镜像负责「环境」：Node 版本、包管理器 / 运行时 / CLI、系统包、时区（见 .github/docker/）
@@ -26,8 +24,7 @@
 # ===================================================================
 
 name: 'node-run'
-description: '在 dtapps/node 发布的 Node.js 镜像（Debian / Alpine，含 pnpm / yarn / deno / bun / gh / cnb 与部署 CLI，可选技能版）里执行命令，挂载工作区，可选把产物上传为
-  artifact'
+description: '在 dtapps/node 发布的 Node.js 镜像（含 pnpm / yarn / deno / bun / gh / cnb 与部署 CLI，可选技能版）里执行命令，挂载工作区，可选把产物上传为 artifact'
 author: 'dtapps'
 
 # Marketplace 列表展示用的图标与颜色（Feather 图标名 + 官方枚举色）
@@ -37,7 +34,7 @@ branding:
 
 inputs:
   image:
-    description: '镜像选择：node（Debian）| alpine（Alpine）| skill（Debian 技能版）| alpine-skill（Alpine 技能版）'
+    description: '镜像选择：node（基础镜像）| skill（技能版）'
     required: false
     default: 'node'
   image-tag:
@@ -45,7 +42,7 @@ inputs:
     required: false
     default: 'latest'
   image-registry:
-    description: '镜像仓库根命名空间；image 非 node 时拼对应子路径（/alpine、/skill、/alpine/skill）'
+    description: '镜像仓库根命名空间；image 非 node 时拼对应子路径（/skill）'
     required: false
     default: 'ghcr.io/dtapps/node'
   working-directory:
@@ -91,12 +88,10 @@ runs:
         set -euo pipefail
 
         case "${IMAGE}" in
-          node)         image_repo="${IMAGE_REGISTRY%/}" ;;
-          alpine)       image_repo="${IMAGE_REGISTRY%/}/alpine" ;;
-          skill)        image_repo="${IMAGE_REGISTRY%/}/skill" ;;
-          alpine-skill) image_repo="${IMAGE_REGISTRY%/}/alpine/skill" ;;
+          node)  image_repo="${IMAGE_REGISTRY%/}" ;;
+          skill) image_repo="${IMAGE_REGISTRY%/}/skill" ;;
           *)
-            echo "::error::image 只接受 node / alpine / skill / alpine-skill，收到：${IMAGE}"
+            echo "::error::image 只接受 node / skill，收到：${IMAGE}"
             exit 1
             ;;
         esac

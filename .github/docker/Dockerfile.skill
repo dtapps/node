@@ -1,5 +1,5 @@
 # ===================================================================
-# Node.js 技能镜像（Debian trixie，GitHub 侧）
+# Node.js 技能镜像（GitHub 侧）
 #
 # 派生镜像：直接 FROM 本仓库发布的 node 镜像（ghcr.io/dtapps/node），
 # 不重复安装 Node / pnpm / yarn / deno / bun / gh / cnb / 部署 CLI，只追加技能商店 CLI：
