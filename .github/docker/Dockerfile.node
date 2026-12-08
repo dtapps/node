@@ -11,7 +11,7 @@
 #   + GitHub CLI（gh，官方 release 二进制）
 #   + CNB CLI（cnb，@cnbcool/cnb-cli）
 #   + edgeone / wrangler / esa-cli（EdgeOne Pages / Cloudflare Workers / 阿里云 ESA 部署 CLI）
-#   + ca-certificates / curl / git / make / tzdata，TZ=Asia/Shanghai 与 C.UTF-8
+#   + ca-certificates / curl / git / make / tar / gzip / zip / unzip / tzdata，TZ=Asia/Shanghai 与 C.UTF-8
 #   + git 包装（默认关；GitHub Actions 容器里给 GIT_SHIM_SAFE_DIRECTORY=true 才放开 safe.directory）
 #
 # GitHub Release 默认直连 github.com（runner 在海外）；GITHUB_MIRROR 可覆盖。
@@ -65,6 +65,10 @@ RUN set -eu; \
     curl \
     git \
     make \
+    tar \
+    gzip \
+    zip \
+    unzip \
     tzdata"; \
     apt-get update; \
     apt-get install -y --no-install-recommends ${apt_packages}; \
@@ -158,7 +162,7 @@ LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
     org.opencontainers.image.revision="${VCS_REF}" \
     org.opencontainers.image.created="${BUILD_DATE}" \
     org.opencontainers.image.version="${IMAGE_VERSION}" \
-    org.opencontainers.image.description="Node.js 构建环境：Node.js + npm + pnpm / yarn / deno / bun + gh / cnb + edgeone、wrangler、esa-cli + git/curl/make/tzdata" \
+    org.opencontainers.image.description="Node.js 构建环境：Node.js + npm + pnpm / yarn / deno / bun + gh / cnb + edgeone、wrangler、esa-cli + git/curl/make/tar/gzip/zip/unzip/tzdata" \
     org.opencontainers.image.licenses="MIT" \
     org.opencontainers.image.base.name="node:${NODE_VERSION}-${DEBIAN_VERSION}" \
     org.opencontainers.image.base.digest="${BASE_DIGEST}"

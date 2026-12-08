@@ -26,7 +26,7 @@
 - GitHub CLI（`gh`，官方 release 二进制，不用发行版仓库里的旧包）
 - CNB CLI（`cnb`，npm 包 `@cnbcool/cnb-cli`）
 - 部署 CLI（npm 全局）：腾讯 EdgeOne Pages（`edgeone`）、Cloudflare Workers（`wrangler`）、阿里云 ESA（`esa-cli`）
-- 基础命令：git、curl、ca-certificates、make
+- 基础命令：git、curl、ca-certificates、make、tar、gzip、zip、unzip
 - 时区与语言：`TZ=Asia/Shanghai`、`LANG`/`LC_ALL`=`C.UTF-8`，已装 `tzdata`
 - 运行时 git 包装：只有 CI 流水线且显式设置 `GIT_SHIM_SAFE_DIRECTORY=true` 时，才自动写入 `safe.directory '*'`；本地日常使用保持原样
 
@@ -51,7 +51,7 @@ docker run --rm -it ghcr.io/dtapps/node:latest bash
 docker run --rm -it ghcr.io/dtapps/node/skill:latest bash
 
 # 确认工具链
-docker run --rm ghcr.io/dtapps/node:latest sh -c 'node -v; npm -v; pnpm -v; yarn --version; deno --version; bun --version; gh --version; cnb --version; edgeone --version; wrangler --version; esa-cli --version; make --version | head -n1'
+docker run --rm ghcr.io/dtapps/node:latest sh -c 'node -v; npm -v; pnpm -v; yarn --version; deno --version; bun --version; gh --version; cnb --version; edgeone --version; wrangler --version; esa-cli --version; make --version | head -n1; tar --version | head -n1; gzip --version | head -n1; zip -v | head -n1; unzip -v | head -n1'
 docker run --rm ghcr.io/dtapps/node/skill:latest sh -c 'skillhub --help; clawhub --help; secure-skills --help'
 ```
 

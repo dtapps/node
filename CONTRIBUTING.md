@@ -46,7 +46,7 @@ docker build -f .github/docker/Dockerfile.skill \
   --build-arg BASE_IMAGE=node --build-arg NODE_VERSION=local -t node-skill:local .
 
 # 4. 冒烟（与构建脚本里的断言一致）
-docker run --rm node:local sh -c 'node -v; npm -v; pnpm -v; yarn --version; deno --version; bun --version; gh --version; cnb --version; edgeone --version; wrangler --version; esa-cli --version; git --version; make --version | head -n1; curl --version | head -n1; date +%z'
+docker run --rm node:local sh -c 'node -v; npm -v; pnpm -v; yarn --version; deno --version; bun --version; gh --version; cnb --version; edgeone --version; wrangler --version; esa-cli --version; git --version; make --version | head -n1; curl --version | head -n1; tar --version | head -n1; gzip --version | head -n1; zip -v | head -n1; unzip -v | head -n1; date +%z'
 docker run --rm node-skill:local sh -c 'for b in skillhub clawhub secure-skills; do command -v "$b"; "$b" --help >/dev/null 2>&1 || "$b" version >/dev/null; done; date +%z'
 ```
 

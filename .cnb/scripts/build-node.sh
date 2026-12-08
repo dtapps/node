@@ -592,7 +592,7 @@ if ! smoke_output="$(docker run --rm --platform linux/amd64 \
     fail=""
     got="$(node -v | sed "s/^v//")"
     [ "$got" = "$EXPECT_NODE" ] || fail="$fail node-version($got)"
-    for b in node npm pnpm yarn deno bun git curl gh cnb edgeone wrangler esa-cli; do
+    for b in node npm pnpm yarn deno bun git curl tar gzip zip unzip gh cnb edgeone wrangler esa-cli; do
       command -v "$b" >/dev/null 2>&1 || fail="$fail bin:$b"
     done
     [ "$(date +%z)" = "+0800" ] || fail="$fail tz($(date +%z))"

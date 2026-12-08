@@ -2,7 +2,7 @@
 
 本仓库是一个自建镜像仓库，包含两个镜像：
 
-- `node`：基于官方 `node:lts-trixie`（自动跟随最新 LTS），增加 `pnpm` / `yarn` / `deno` / `bun`、`gh`（GitHub 官方二进制）、`cnb`、三个部署 CLI（`edgeone` / `wrangler` / `esa-cli`）与系统包 `ca-certificates` / `curl` / `git` / `make` / `tzdata`。
+- `node`：基于官方 `node:lts-trixie`（自动跟随最新 LTS），增加 `pnpm` / `yarn` / `deno` / `bun`、`gh`（GitHub 官方二进制）、`cnb`、三个部署 CLI（`edgeone` / `wrangler` / `esa-cli`）与系统包 `ca-certificates` / `curl` / `git` / `make` / `tar` / `gzip` / `zip` / `unzip` / `tzdata`。
 - `node/skill`：派生自 `node` 已发布的版本标签，在基础上追加 `skillhub`、`clawhub`、`secure-skills`，以及 skillhub 需要的 `python3`。
 
 两者都没有业务代码，也没有自研二进制；工具来自官方基座、npm 全局包与 GitHub / skillhub 官方发布物。
@@ -36,22 +36,22 @@ docker pull docker.cnb.cool/dtapp/node/skill@sha256:<skill_digest>
 
 ## 信任面
 
-| 来源                                              | 用途                                                             |
-|---------------------------------------------------|------------------------------------------------------------------|
-| Docker Hub `node:lts-trixie`                      | 基础镜像                                                         |
-| `deb.debian.org`（GitHub）/ 腾讯云（CNB）         | 系统包（ca-certificates / curl / git / make / tzdata / python3） |
-| npm：`pnpm` / `yarn`                              | 包管理器（基础镜像）                                             |
-| npm：`deno` / `bun`                               | 运行时（基础镜像）                                               |
-| npm：`@cnbcool/cnb-cli`                           | CNB 平台 CLI（基础镜像）                                         |
-| npm：`edgeone`                                    | 腾讯云 EdgeOne Pages 部署 CLI                                    |
-| npm：`wrangler`                                   | Cloudflare Workers CLI                                           |
-| npm：`esa-cli`                                    | 阿里云 ESA CLI                                                   |
-| npm：`clawhub` / `secure-skills-cli`              | 技能商店 CLI（技能镜像）                                         |
-| `github.com/cli/cli` releases                     | GitHub CLI 官方二进制（基础镜像）                                |
-| `files.m.daocloud.io`（CNB 侧 `GITHUB_MIRROR`）   | GitHub Release 下载代理                                          |
-| `skillhub.cn/install/install.sh` 与对象存储发布物 | skillhub CLI（技能镜像）                                         |
-| `registry.npmjs.org`（GitHub）/ 腾讯云（CNB）     | npm registry                                                     |
-| `cnbcool/annotations:latest`                      | 写 commit 元数据的 CI 插件                                       |
+| 来源                                              | 用途                                                                                        |
+|---------------------------------------------------|---------------------------------------------------------------------------------------------|
+| Docker Hub `node:lts-trixie`                      | 基础镜像                                                                                    |
+| `deb.debian.org`（GitHub）/ 腾讯云（CNB）         | 系统包（ca-certificates / curl / git / make / tar / gzip / zip / unzip / tzdata / python3） |
+| npm：`pnpm` / `yarn`                              | 包管理器（基础镜像）                                                                        |
+| npm：`deno` / `bun`                               | 运行时（基础镜像）                                                                          |
+| npm：`@cnbcool/cnb-cli`                           | CNB 平台 CLI（基础镜像）                                                                    |
+| npm：`edgeone`                                    | 腾讯云 EdgeOne Pages 部署 CLI                                                               |
+| npm：`wrangler`                                   | Cloudflare Workers CLI                                                                      |
+| npm：`esa-cli`                                    | 阿里云 ESA CLI                                                                              |
+| npm：`clawhub` / `secure-skills-cli`              | 技能商店 CLI（技能镜像）                                                                    |
+| `github.com/cli/cli` releases                     | GitHub CLI 官方二进制（基础镜像）                                                           |
+| `files.m.daocloud.io`（CNB 侧 `GITHUB_MIRROR`）   | GitHub Release 下载代理                                                                     |
+| `skillhub.cn/install/install.sh` 与对象存储发布物 | skillhub CLI（技能镜像）                                                                    |
+| `registry.npmjs.org`（GitHub）/ 腾讯云（CNB）     | npm registry                                                                                |
+| `cnbcool/annotations:latest`                      | 写 commit 元数据的 CI 插件                                                                  |
 
 GitHub 侧直连官方站，APT / npm 用默认源；CNB 侧 APT / npm 走腾讯云镜像，GitHub Release 走 DaoCloud（`GITHUB_MIRROR`），Dockerfile 内配置。代理站本身也是供应链的一部分。
 
