@@ -70,4 +70,4 @@ docker run --rm -e CI=true -e GITHUB_ACTIONS=true -e GIT_SHIM_SAFE_DIRECTORY=tru
 
 ## 冒烟断言失败
 
-构建脚本在推完版本标签后才跑冒烟，失败即中止、不提升 `<major.minor>` / `latest`。按日志里的 `SMOKE_*` 行定位：常见原因是 Node 版本与基座不一致、某个 CLI 安装失败、或 `date +%z` 不是 `+0800`。基础镜像会逐个检查 `pnpm` / `yarn` / `deno` / `bun` / `gh` / `cnb` 等能否执行，技能镜像再检查 `skillhub` / `clawhub` / `secure-skills`，失败信息里会带 `bin:<名字>` 或 `run:<名字>`。
+构建脚本在推完版本标签后才跑冒烟，失败即中止、不提升 `<major.minor>` / `latest`。按日志里的 `SMOKE_*` 行定位：常见原因是 Node 版本与基座不一致、某个 CLI 安装失败、或 `date +%z` 不是 `+0800`。基础镜像会逐个检查 `pnpm` / `yarn` / `deno` / `bun` / `gh` / `cnb` / `sha256sum` / `openssl` / `shasum` 等能否执行，技能镜像再检查 `skillhub` / `clawhub` / `secure-skills`，失败信息里会带 `bin:<名字>` 或 `run:<名字>`。

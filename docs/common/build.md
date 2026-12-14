@@ -49,6 +49,7 @@ docker run --rm node:local sh -c '
   gh --version; cnb --version
   edgeone --version; wrangler --version; esa-cli --version
   make --version | head -n1
+  sha256sum --version | head -n1; openssl version; shasum -v
   date +%z
 '
 docker run --rm node-skill:local sh -c '

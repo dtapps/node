@@ -4,18 +4,19 @@
 
 ## 镜像内容
 
-| 类别           | `node`                                                                                   |
-|----------------|------------------------------------------------------------------------------------------|
-| 基座           | `node:lts-trixie`                                                                        |
-| 运行时         | Node.js LTS、npm                                                                         |
-| 包管理器       | `pnpm`、`yarn`（npm 上的 1.x classic）                                                   |
-| 其他运行时     | `deno`、`bun`（npm 包，二进制由依赖包提供）                                              |
-| 平台 CLI       | `gh`（GitHub 官方二进制）、`cnb`（`@cnbcool/cnb-cli`）                                   |
-| 部署 CLI       | `edgeone`、`wrangler`、`esa-cli`（npm 全局安装）                                         |
-| 系统包         | `ca-certificates`、`curl`、`git`、`make`、`tar`、`gzip`、`zip`、`unzip`、`tzdata`（apt） |
-| 时区与语言     | `TZ=Asia/Shanghai`、`LANG`/`LC_ALL`=`C.UTF-8`                                            |
-| 默认用户与入口 | `root`，`CMD ["bash"]`                                                                   |
-| pnpm 配置      | `ignore-scripts=false`（允许依赖的 postinstall 运行）                                    |
+| 类别           | `node`                                                                                                                   |
+|----------------|--------------------------------------------------------------------------------------------------------------------------|
+| 基座           | `node:lts-trixie`                                                                                                        |
+| 运行时         | Node.js LTS、npm                                                                                                         |
+| 包管理器       | `pnpm`、`yarn`（npm 上的 1.x classic）                                                                                   |
+| 其他运行时     | `deno`、`bun`（npm 包，二进制由依赖包提供）                                                                              |
+| 平台 CLI       | `gh`（GitHub 官方二进制）、`cnb`（`@cnbcool/cnb-cli`）                                                                   |
+| 部署 CLI       | `edgeone`、`wrangler`、`esa-cli`（npm 全局安装）                                                                         |
+| 系统包         | `ca-certificates`、`coreutils`、`curl`、`git`、`make`、`openssl`、`perl`、`tar`、`gzip`、`zip`、`unzip`、`tzdata`（apt） |
+| 校验命令       | `sha256sum`（coreutils）、`openssl`、`shasum`（perl）——下载物校验用                                                      |
+| 时区与语言     | `TZ=Asia/Shanghai`、`LANG`/`LC_ALL`=`C.UTF-8`                                                                            |
+| 默认用户与入口 | `root`，`CMD ["bash"]`                                                                                                   |
+| pnpm 配置      | `ignore-scripts=false`（允许依赖的 postinstall 运行）                                                                    |
 
 `*/skill` 在基础镜像上追加：
 
