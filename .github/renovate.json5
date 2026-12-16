@@ -1,0 +1,64 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // 定位：本仓库是镜像构建仓库，没有业务代码（无 package.json / go.mod），
+  //       可更新的依赖只有两类：.github/workflows 里的第三方 Action、
+  //       .cnb/docker 与 .github/docker 两侧 Dockerfile 的基础镜像。
+  // 运行方式：Mend 托管的 Renovate App，与 dependabot.yml 同时生效，
+  //           不需要仓库内 workflow 或自备 token。
+  // 标签：与 dependabot.yml 保持一致（dependencies + github-actions / docker），
+  //       由 sync-labels.yml 从两个文件自动同步。
+  extends: ["config:recommended"],
+  timezone: "Asia/Shanghai",
+  // 与 dependabot.yml 的 daily 节奏对齐，不额外限制时段。
+  schedule: ["at any time"],
+  // 依赖总量很小（一组 Action + 4 份 Dockerfile），限速只为避免同一时段刷屏。
+  prConcurrentLimit: 5,
+  prHourlyLimit: 2,
+  // 与仓库现有提交风格保持一致：build(deps): bump xxx
+  commitMessagePrefix: "build(deps):",
+  commitMessageAction: "bump",
+  // major 单独 PR 便于人工评估：Node / Debian 的破坏性变更要四份 Dockerfile 与 CI 一起改。
+  separateMajorMinor: true,
+  separateMinorPatch: false,
+  // 集中查看待处理更新。
+  dependencyDashboard: true,
+  // 自动创建 PR，与 Dependabot 同时生效（不再等待 Dashboard 人工勾选）。
+  dependencyDashboardApproval: false,
+  dependencyDashboardTitle: "依赖更新面板（Renovate）",
+  dependencyDashboardHeader: "Dependabot 与 Renovate 同时生效；本面板集中查看 Renovate 待处理的依赖更新。",
+  dependencyDashboardFooter: "与 dependabot.yml 一致，不设冷却时间，发现新版本即创建 PR。",
+  // 只有这两类管理器有实际意义。
+  enabledManagers: ["github-actions", "dockerfile"],
+  // dependencies 与 dependabot.yml 同名（同一套标签）；renovate 用来区分来源，
+  // 两个机器人同时生效时按这个标签能单独筛出 Renovate 开的 PR。
+  labels: ["dependencies", "renovate"],
+  // 依赖更新 PR 一律人工确认后合并。
+  automerge: false,
+  packageRules: [
+    // ---------- GitHub Actions ----------
+    {matchManagers: ["github-actions"], addLabels: ["github-actions"]},
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "GitHub Actions（非 major）",
+    },
+    // ---------- Docker ----------
+    {matchManagers: ["dockerfile"], addLabels: ["docker"]},
+    {
+      matchManagers: ["dockerfile"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "Docker 基础镜像（非 major）",
+    },
+    // 基础镜像 node（FROM node:${NODE_VERSION}-${DEBIAN_VERSION}，NODE_VERSION=lts）：
+    // 实际 Node 版本由构建脚本解析后写进镜像标签，换 LTS 大版本或 Debian 代号都要
+    // 四份 Dockerfile 与 CI 镜像一起改，不接受 Renovate 单独提 PR。
+    {matchManagers: ["dockerfile"], matchPackageNames: ["node"], enabled: false},
+    // 技能镜像的基座是本仓库自己发布的镜像（ghcr.io/dtapps/node /
+    // docker.cnb.cool/dtapp/node），标签由流水线滚动维护，不交给 Renovate 更新。
+    {
+      matchManagers: ["dockerfile"],
+      matchPackageNames: ["ghcr.io/dtapps/node", "docker.cnb.cool/dtapp/node"],
+      enabled: false,
+    },
+  ],
+}
