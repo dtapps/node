@@ -1,4 +1,4 @@
-# 示例：最简用法 —— npm 项目构建，产物用 artifact 取回
+# 示例：最简用法 —— 原生 runner 上的 npm 项目构建，产物用 artifact 取回
 # 本仓库自测时把 uses 改成 ./（前面要有 actions/checkout）
 name: build-npm
 
@@ -12,16 +12,21 @@ permissions:
 
 jobs:
   build:
-    # 只有 Linux runner 能跑 linux 容器（macOS / Windows 没有 Docker）
+    # 全平台原生 runner（Linux / macOS / Windows），不需要 Docker
     runs-on: ubuntu-latest
     steps:
       - name: 检出源码
         uses: actions/checkout@v7
 
-      - name: 在 node 镜像里构建
+      # Node.js 由调用方准备：本 action 不安装 Node，只检查并编排
+      - name: 准备 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      - name: 构建
         uses: dtapps/node@main
         with:
-          # 镜像：node（默认）；command 由 /bin/sh -c 执行
           command: npm ci && npm run build
           # bin-dir 非空才上传 artifact（相对仓库根），目录为空会按
           # if-no-files-found: error 失败

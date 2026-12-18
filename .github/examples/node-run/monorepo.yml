@@ -1,6 +1,5 @@
 # 示例：monorepo 子包 —— working-directory 指定子目录
-# 工作区整棵挂到 /workspace，容器内 cwd = /workspace/<working-directory>，
-# bin-dir 相对该目录（本示例的上传路径自动变成 apps/web/dist）
+# 命令在该目录下执行，bin-dir 相对它（本示例上传路径自动变成 apps/web/dist）
 name: build-monorepo
 
 on:
@@ -18,10 +17,16 @@ jobs:
       - name: 检出源码
         uses: actions/checkout@v7
 
+      - name: 准备 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
       - name: 构建 apps/web
         uses: dtapps/node@main
         with:
           working-directory: apps/web
+          tools: pnpm
           command: pnpm install --frozen-lockfile && pnpm build
           bin-dir: dist
           artifact-name: web-dist

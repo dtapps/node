@@ -1,4 +1,4 @@
-# 示例：构建 + 用镜像自带的 wrangler 部署到 Cloudflare
+# 示例：原生构建 + 用 action 安装的 wrangler 部署到 Cloudflare
 # token 通过 env 透传：wrangler 认 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID
 name: deploy-wrangler
 
@@ -17,9 +17,15 @@ jobs:
       - name: 检出源码
         uses: actions/checkout@v7
 
+      - name: 准备 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
       - name: 构建并部署
         uses: dtapps/node@main
         with:
+          tools: pnpm,wrangler
           command: pnpm install --frozen-lockfile && pnpm build && wrangler deploy
           env: |
             CLOUDFLARE_API_TOKEN=${{ secrets.CLOUDFLARE_API_TOKEN }}

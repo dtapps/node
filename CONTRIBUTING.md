@@ -65,7 +65,7 @@ docker build -f .cnb/docker/Dockerfile.skill \
 - **移动标签只在冒烟通过后提升**。先推 `<node 版本>`，冒烟通过后才提升 `<major.minor>` / `latest`。
 - **基础镜像直接 FROM 官方镜像**。`node:lts-trixie`；不要改成基于其它镜像。**技能镜像依赖基础镜像**：`FROM` 本仓库已发布的版本标签，不要改成 `FROM node:lts-*`，也不要让技能镜像反过来给基础镜像提供内容。
 - **两个镜像的 workflow 分开**。`node` / `node/skill` 各一个 workflow 与构建脚本，不要合并回一条流水线；定时顺序必须是基础镜像在前。
-- **工具版本跟随上游最新**：基础镜像的 `PNPM_VERSION` / `YARN_VERSION` / `DENO_VERSION` / `BUN_VERSION` / `GH_VERSION` / `CNB_CLI_VERSION` / `EDGEONE_VERSION` / `WRANGLER_VERSION` / `ESA_CLI_VERSION`，技能镜像的 `CLAWHUB_VERSION` / `SECURE_SKILLS_VERSION` / `SKILLHUB_VERSION` 默认都是 `latest`，CI 必须在构建前解析成具体版本号再传 `--build-arg`（否则层缓存键永远是 `latest`，工具再也不升级）。npm 包用 `npm view <pkg> version`，`gh` 读 GitHub Releases 的 atom，`skillhub` 读官方 `version.json`。实际版本要写进元数据（`<tool>_version` 与 `tools` 汇总），不要靠标签承载。
+- **工具版本跟随上游最新**：基础镜像的 `PNPM_VERSION` / `YARN_VERSION` / `DENO_VERSION` / `BUN_VERSION` / `GH_VERSION` / `CNB_CLI_VERSION` / `EDGEONE_VERSION` / `WRANGLER_VERSION` / `ESA_CLI_VERSION`，技能镜像的 `CLAWHUB_VERSION` / `SECURE_SKILLS_VERSION` / `SKILLHUB_VERSION` 默认都是 `latest`，CI 必须在构建前解析成具体版本号再传 `--build-arg`（否则层缓存键永远是 `latest`，工具再也不升级）。npm 包用 `npm view <pkg> version`，`gh` 读 GitHub Releases 的 atom，`skillhub` 读官方 `version.json`。实际版本要写进元数据（`<tool>_version` 与 `tools` 汇总），不要靠标签承载。`action.yml` 的原生安装侧由 `scripts/action/install-tools.sh` 的同名 `*_VERSION` env 控制，默认 `latest`；改工具版本时两侧都要改，避免原生 runner 与镜像跑的版本漂移。
 - **`gh` 不用发行版仓库的包**。发行版仓库里的 `gh` 版本偏旧，基础镜像一律从 GitHub Releases 下载官方二进制（`gh_<ver>_linux_<arch>.tar.gz`）装到 `/usr/local/bin/gh`。`GITHUB_MIRROR` 控制下载前缀：CNB 侧默认 `https://files.m.daocloud.io`，GitHub 侧默认空；镜像没缓存到该版本时自动回退官方源。
 - **国内下载必须配加速**。CNB 侧 APT / npm 走腾讯云，GitHub Release 走 `GITHUB_MIRROR`。新增下载源时先确认它在 CNB 侧可用、可加速。
 - **不改精简策略**。基础镜像刻意不装 Python / 编译链，只补 `make`；需要 node-gyp 的调用方自行补包。技能镜像的 `python3` 只为 skillhub 服务。新增系统包要说明理由，并同步两侧 Dockerfile、冒烟列表与文档。
@@ -81,7 +81,7 @@ docker build -f .cnb/docker/Dockerfile.skill \
 - [ ] 两份脚本的版本解析逻辑一致（含 registry / `GITHUB_MIRROR` 来源）
 - [ ] `sh -n` 与 `shellcheck -s sh` 通过
 - [ ] 本地构建两个镜像成功，冒烟命令全部通过
-- [ ] `action.yml` 改动时 `image` / `image-tag` / `image-registry` 的映射与 `docs/common/action.md` 一致
+- [ ] `action.yml` 改动时输入（`tools` / `env` / `setup-only` 等）与 `scripts/action/` 脚本、`docs/common/action.md` 一致
 - [ ] 没有把 `.cnb/annotation*.json` / `.github/annotation*.json` 提交进去
 - [ ] 文档同步更新（至少 `docs/common/`、`docs/node/`；涉及平台行为时更新 `docs/cnb.md` / `docs/github.md`）
 

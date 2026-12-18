@@ -64,18 +64,21 @@ FROM ghcr.io/dtapps/node:latest
 # 技能版：docker.cnb.cool/dtapp/node/skill:latest / ghcr.io/dtapps/node/skill:latest
 ```
 
-作为 GitHub Action（在任意仓库里）：
+作为 GitHub Action（在任意仓库里，原生 runner 执行，不依赖 Docker）：
 
 ```yaml
 - uses: actions/checkout@v7
+- uses: actions/setup-node@v4           # Node 由调用方准备；本 action 不安装 Node
+  with:
+    node-version: 'lts/*'
 - uses: dtapps/node@main
   with:
-    image: node
+    tools: pnpm                         # 按需装 CLI；留空则用调用方已有的
     command: pnpm install && pnpm build
-    bin-dir: dist          # 非空才上传 artifact
+    bin-dir: dist                       # 非空才上传 artifact
 ```
 
-`action.yml` 的输入见 [docs/common/action.md](docs/common/action.md)，可直接抄的示例在 [.github/examples/node-run/](.github/examples/node-run/)。
+`tools` 可装 pnpm / yarn / deno / bun / gh / cnb / edgeone / wrangler / esa-cli / skillhub / clawhub / secure-skills（别名 `all` / `skill`）。`action.yml` 的输入见 [docs/common/action.md](docs/common/action.md)，可直接抄的示例在 [.github/examples/node-run/](.github/examples/node-run/)。
 
 ## 标签
 
@@ -124,7 +127,10 @@ docs/
 ├── cnb.md                              # CNB 平台层
 ├── github.md                           # GitHub Actions / GHCR 平台层
 └── troubleshooting.md                  # 构建失败排查
-scripts/                                # 仓库级格式化脚本
+scripts/
+├── action/                             # node-run 的编排脚本（检查 / 装 CLI / 产物）
+├── format.sh                           # 仓库级格式化入口
+└── lib.sh                              # 格式化脚本共用的工具函数
 ```
 
 ## 镜像源

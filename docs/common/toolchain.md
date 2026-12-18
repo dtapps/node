@@ -35,6 +35,7 @@
 - 技能镜像的 `CLAWHUB_VERSION` / `SECURE_SKILLS_VERSION` 同样走 `npm view`；`SKILLHUB_VERSION` 读官方 `version.json`。`gh` / `cnb` 版本随基础镜像，不单独钉。
 - 技能镜像的基座版本不是浮动 `lts`：CI 先用 `latest` 解析出实际 Node 版本，再用该版本标签 `FROM` 基础镜像。
 - 实际安装版本记录在元数据，不占标签，见 [images-and-tags.md](images-and-tags.md#元数据)。
+- `action.yml` 的原生安装侧走 `scripts/action/install-tools.sh`，同一组 `*_VERSION` env 默认也是 `latest`，调用方可传同名变量钉版本。改工具版本时两侧（Dockerfile / 构建脚本与 `install-tools.sh`）都要改，避免原生 runner 与镜像跑的版本漂移。细节见 [action.md](action.md)。
 
 ## 精简策略
 

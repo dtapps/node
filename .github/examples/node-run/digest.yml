@@ -1,7 +1,6 @@
-# 示例：把镜像固定到 digest —— 可复现构建
-# latest / <major.minor> 每天可能被同名覆盖；digest 永不漂移。
-# digest 从构建元数据里取（annotation 的 node_digest，见 docs/common/images-and-tags.md）
-name: build-digest-pinned
+# 示例：固定版本 —— Node 与 CLI 版本都钉死，构建可复现
+# 不用 Docker 后没有镜像 digest；复现靠 setup-node 的 node-version + tools 版本 env
+name: build-pinned-version
 
 on:
   push:
@@ -18,10 +17,17 @@ jobs:
       - name: 检出源码
         uses: actions/checkout@v7
 
-      - name: 在固定 digest 的镜像里构建
+      - name: 准备固定版本 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+
+      - name: 构建（固定 pnpm 版本）
         uses: dtapps/node@main
         with:
-          # 下面的 digest 只是占位，换成自己记录的真实值：sha256: + 64 位十六进制
-          image-tag: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-          command: npm ci && npm run build
+          tools: pnpm
+          command: pnpm install --frozen-lockfile && pnpm build
+          # install-tools.sh 认同名 env；钉死后不受 latest 漂移影响
+          env: |
+            PNPM_VERSION=10.5.0
           bin-dir: dist

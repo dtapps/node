@@ -1,5 +1,5 @@
-# 示例：pnpm 项目 —— 镜像自带 pnpm，不需要 setup-node / corepack
-# 环境变量走 env 输入：多行 KEY=VALUE，逐行校验后以 --env 传进容器
+# 示例：pnpm 项目 —— 用 tools 让 action 原生安装 pnpm（镜像不再参与构建）
+# 环境变量走 env 输入：多行 KEY=VALUE，逐行校验后写入 GITHUB_ENV
 name: build-pnpm
 
 on:
@@ -17,9 +17,15 @@ jobs:
       - name: 检出源码
         uses: actions/checkout@v7
 
-      - name: 在 node 镜像里构建
+      - name: 准备 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      - name: 构建
         uses: dtapps/node@main
         with:
+          tools: pnpm
           command: pnpm install --frozen-lockfile && pnpm build
           env: |
             NODE_ENV=production
