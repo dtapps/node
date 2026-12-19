@@ -66,12 +66,28 @@ RUN set -eux; \
 # 4. skillhub CLI（Python 实现，官方安装脚本装到 ~/.skillhub + ~/.local/bin/skillhub）
 # 版本固定走 --kit-version：不传时脚本取 latest，层缓存会把版本冻住，所以 CI 会传具体版本。
 # --no-self-upgrade：容器里不要让 CLI 启动时提示升级。
+# 安装脚本把 CLI 落在 $HOME（构建期是 /root），且包装脚本固定读 $HOME/.skillhub；
+# 运行时 HOME 可能不是 /root，PATH 也可能不含 /root/.local/bin，所以复制一份到
+# /opt/skillhub 并在 /usr/local/bin/skillhub 放固定入口（不依赖 HOME，显式跳过自升级）。
 RUN set -eux; \
     if [ "${SKILLHUB_VERSION}" = "latest" ]; then \
       curl -fsSL https://skillhub.cn/install/install.sh | bash -s -- --cli-only --no-self-upgrade; \
     else \
       curl -fsSL https://skillhub.cn/install/install.sh | bash -s -- --cli-only --no-self-upgrade --kit-version "${SKILLHUB_VERSION}"; \
     fi; \
+    mkdir -p /opt/skillhub; \
+    cp -a /root/.skillhub/. /opt/skillhub/; \
+    chmod -R a+rX /opt/skillhub; \
+    printf '%s\n' \
+      '#!/bin/sh' \
+      'set -eu' \
+      'SKILLHUB_SKIP_SELF_UPGRADE=true' \
+      'export SKILLHUB_SKIP_SELF_UPGRADE' \
+      'exec python3 /opt/skillhub/skills_store_cli.py "$@"' \
+      > /usr/local/bin/skillhub; \
+    chmod 0755 /usr/local/bin/skillhub; \
+    ln -sf /usr/local/bin/skillhub /root/.local/bin/skillhub; \
+    ln -sf /usr/local/bin/skillhub /root/.local/bin/oc-skills; \
     rm -rf /tmp/* /var/tmp/*
 
 LABEL org.opencontainers.image.source="${IMAGE_SOURCE}" \
