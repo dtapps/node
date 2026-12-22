@@ -64,17 +64,36 @@ RUN set -eux; \
     npm ls -g --depth=0 || true
 
 # 4. skillhub CLI（Python 实现，官方安装脚本装到 ~/.skillhub + ~/.local/bin/skillhub）
-# 版本固定走 --kit-version：不传时脚本取 latest，层缓存会把版本冻住，所以 CI 会传具体版本。
-# --no-self-upgrade：容器里不要让 CLI 启动时提示升级。
-# 安装脚本把 CLI 落在 $HOME（构建期是 /root），且包装脚本固定读 $HOME/.skillhub；
-# 运行时 HOME 可能不是 /root，PATH 也可能不含 /root/.local/bin，所以复制一份到
-# /opt/skillhub 并在 /usr/local/bin/skillhub 放固定入口（不依赖 HOME，显式跳过自升级）。
+# 4a. 下载安装脚本独立成层并重试：旧写法 `curl | bash` 没有 pipefail，会吞掉 curl 报错只留 exit 1。
+#     主地址 skillhub.cn 只是跳板，失败时回退到腾讯云 COS 上的完整安装脚本（同一份 cli/install.sh）；
+#     bash -n 拦下截断/损坏的脚本，下载结果留在 /tmp/skillhub-install.sh 供下一步执行。
 RUN set -eux; \
-    if [ "${SKILLHUB_VERSION}" = "latest" ]; then \
-      curl -fsSL https://skillhub.cn/install/install.sh | bash -s -- --cli-only --no-self-upgrade; \
-    else \
-      curl -fsSL https://skillhub.cn/install/install.sh | bash -s -- --cli-only --no-self-upgrade --kit-version "${SKILLHUB_VERSION}"; \
-    fi; \
+    curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --connect-timeout 20 \
+      -o /tmp/skillhub-install.sh https://skillhub.cn/install/install.sh \
+      && bash -n /tmp/skillhub-install.sh \
+    || { \
+      curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --connect-timeout 20 \
+        -o /tmp/skillhub-install.sh \
+        https://skillhub-1388575217.cos.ap-guangzhou.myqcloud.com/install/install.sh; \
+      bash -n /tmp/skillhub-install.sh; \
+    }
+
+# 4b. 执行安装脚本：版本固定走 --kit-version（不传时脚本取 latest，层缓存会把版本冻住）；
+#     --no-self-upgrade：容器里不要让 CLI 启动时提示升级。
+#     脚本内部还会再下腾讯云 COS 的 kit，整段失败时重试；重复执行是覆盖安装，幂等。
+#     安装脚本把 CLI 落在 $HOME（构建期是 /root），且包装脚本固定读 $HOME/.skillhub；
+#     运行时 HOME 可能不是 /root，PATH 也可能不含 /root/.local/bin，所以复制一份到
+#     /opt/skillhub 并在 /usr/local/bin/skillhub 放固定入口（不依赖 HOME，显式跳过自升级）。
+RUN set -eux; \
+    set -- --cli-only --no-self-upgrade; \
+    if [ "${SKILLHUB_VERSION}" != "latest" ]; then set -- "$@" --kit-version "${SKILLHUB_VERSION}"; fi; \
+    attempt=1; \
+    while ! bash /tmp/skillhub-install.sh "$@"; do \
+      [ "${attempt}" -lt 3 ] || exit 1; \
+      attempt=$((attempt + 1)); \
+      echo "skillhub 安装脚本失败，第 ${attempt}/3 次重试..." >&2; \
+      sleep 5; \
+    done; \
     mkdir -p /opt/skillhub; \
     cp -a /root/.skillhub/. /opt/skillhub/; \
     chmod -R a+rX /opt/skillhub; \
