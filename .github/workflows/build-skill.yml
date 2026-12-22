@@ -47,6 +47,12 @@ permissions:
   contents: read
   packages: write
 
+# Docker Hub 同步：两个 secret 都配置才启用；仓库名不允许斜杠，故叫 node-skill。
+env:
+  DOCKERHUB_IMAGE: dtapps/node-skill
+  DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+  DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
 # 并发策略：同一分支的多次触发串行排队，绝不取消「正在运行」的旧运行。
 concurrency:
   group: build-skill-${{ github.ref }}
@@ -85,10 +91,6 @@ jobs:
         #   IMAGE_SOURCE  ← https://github.com/<GITHUB_REPOSITORY>
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 两个都配了才同步推 Docker Hub；缺任意一个就只推 GHCR。
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          DOCKERHUB_IMAGE: dtapps/node-skill
           version: ${{ inputs.version }}
           STAGE: build
           ARCH: ${{ matrix.arch }}
@@ -112,10 +114,6 @@ jobs:
         # version 与 build 阶段一致，用来解析同一个基座标签。
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 与 build 阶段一致：两个都配了才同步推 Docker Hub。
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          DOCKERHUB_IMAGE: dtapps/node-skill
           version: ${{ inputs.version }}
           STAGE: merge
         run: |

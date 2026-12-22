@@ -48,6 +48,12 @@ permissions:
   contents: read
   packages: write
 
+# Docker Hub 同步：两个 secret 都配置才启用，目标仓库见 build-skill.yml。
+env:
+  DOCKERHUB_IMAGE: dtapps/node
+  DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+  DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
 # 并发策略：同一分支的多次触发串行排队，绝不取消「正在运行」的旧运行。
 # cancel-in-progress: false 表示新运行进入 pending 等待，而非抢占/取消 in-progress。
 # queue: max 让同一 group 最多保留 100 个 pending（默认 queue: single 只留 1 个，
@@ -90,10 +96,6 @@ jobs:
         #   IMAGE_SOURCE  ← https://github.com/<GITHUB_REPOSITORY>
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 两个都配了才同步推 Docker Hub；缺任意一个就只推 GHCR。
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          DOCKERHUB_IMAGE: dtapps/node
           version: ${{ inputs.version }}
           STAGE: build
           ARCH: ${{ matrix.arch }}
@@ -117,10 +119,6 @@ jobs:
         # version 与 build 阶段一致，用来解析同一个 <node 版本> 标签。
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 与 build 阶段一致：两个都配了才同步推 Docker Hub。
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          DOCKERHUB_IMAGE: dtapps/node
           version: ${{ inputs.version }}
           STAGE: merge
         run: |
