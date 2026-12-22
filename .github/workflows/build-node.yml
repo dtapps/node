@@ -90,6 +90,10 @@ jobs:
         #   IMAGE_SOURCE  ← https://github.com/<GITHUB_REPOSITORY>
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 两个都配了才同步推 Docker Hub；缺任意一个就只推 GHCR。
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_IMAGE: dtapps/node
           version: ${{ inputs.version }}
           STAGE: build
           ARCH: ${{ matrix.arch }}
@@ -113,6 +117,10 @@ jobs:
         # version 与 build 阶段一致，用来解析同一个 <node 版本> 标签。
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 与 build 阶段一致：两个都配了才同步推 Docker Hub。
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_IMAGE: dtapps/node
           version: ${{ inputs.version }}
           STAGE: merge
         run: |

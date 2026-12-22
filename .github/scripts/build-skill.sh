@@ -193,6 +193,26 @@ create_tag_with_retry() {
   return 1
 }
 
+# 同一个标签写两处：GHCR 必写，Docker Hub 配置了才写。
+# "$@" 是 GHCR 引用；两处推的是同一次构建，digest 相同，换前缀即可复用。
+create_tag_both() {
+  tag=$1
+  shift
+  create_tag_with_retry "${IMAGE}:${tag}" "$@" || return 1
+  if [ "${DOCKERHUB_ENABLED}" = "yes" ]; then
+    dh_sources=""
+    for src in "$@"; do
+      case "${src}" in
+        "${IMAGE}"@*) dh_sources="${dh_sources} ${DOCKERHUB_IMAGE}@${src#*@}" ;;
+        "${IMAGE}":*) dh_sources="${dh_sources} ${DOCKERHUB_IMAGE}:${src#*:}" ;;
+        *) die "不支持的标签源：${src}" ;;
+      esac
+    done
+    # shellcheck disable=SC2086  # 源按空白拆成多个位置参数
+    create_tag_with_retry "${DOCKERHUB_IMAGE}:${tag}" ${dh_sources} || return 1
+  fi
+}
+
 # ---------- 0. 环境检查 ----------
 : "${GITHUB_REPOSITORY:?缺少环境变量 GITHUB_REPOSITORY}"
 : "${GITHUB_ACTOR:?缺少环境变量 GITHUB_ACTOR}"
@@ -200,6 +220,17 @@ create_tag_with_retry() {
 
 BASE_IMAGE="ghcr.io/$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
 IMAGE="${BASE_IMAGE}/skill"
+
+# Docker Hub 同步是可选的：DOCKERHUB_USERNAME / DOCKERHUB_TOKEN 必须同时存在才启用。
+# 目标仓库由工作流的 DOCKERHUB_IMAGE 指定（Docker Hub 仓库名不允许斜杠，node/skill 叫 node-skill）。
+DOCKERHUB_IMAGE="${DOCKERHUB_IMAGE:-}"
+DOCKERHUB_USERNAME="${DOCKERHUB_USERNAME:-}"
+DOCKERHUB_TOKEN="${DOCKERHUB_TOKEN:-}"
+DOCKERHUB_ENABLED=no
+if [ -n "${DOCKERHUB_USERNAME}" ] && [ -n "${DOCKERHUB_TOKEN}" ]; then
+  [ -n "${DOCKERHUB_IMAGE}" ] || die "已配置 Docker Hub 令牌但缺少 DOCKERHUB_IMAGE"
+  DOCKERHUB_ENABLED=yes
+fi
 
 case "${STAGE}" in
   build | merge) : ;;
@@ -244,6 +275,15 @@ info "登录 ghcr.io"
 printf '%s' "${REGISTRY_TOKEN}" \
   | docker login "ghcr.io" -u "${GITHUB_ACTOR}" --password-stdin \
   || die "docker login ghcr.io 失败"
+
+if [ "${DOCKERHUB_ENABLED}" = "yes" ]; then
+  info "登录 docker.io（${DOCKERHUB_USERNAME} → ${DOCKERHUB_IMAGE}）"
+  printf '%s' "${DOCKERHUB_TOKEN}" \
+    | docker login docker.io -u "${DOCKERHUB_USERNAME}" --password-stdin \
+    || die "docker login docker.io 失败：检查 DOCKERHUB_TOKEN 是否有 ${DOCKERHUB_IMAGE} 的推送权限"
+else
+  info "未提供 DOCKERHUB_USERNAME / DOCKERHUB_TOKEN，跳过 Docker Hub 同步"
+fi
 
 # ---------- 2. 基座引用 ----------
 # 派生镜像：基座是本仓库发布的 node 镜像，标签就是它实际发布的版本。
@@ -332,6 +372,10 @@ if [ "${STAGE}" = "build" ]; then
       --build-arg "VCS_REF=${VCS_REF}" \
       --build-arg "BUILD_DATE=${BUILD_DATE}" \
       --build-arg "BASE_DIGEST=${BASE_DIGEST}"
+    if [ "${DOCKERHUB_ENABLED}" = "yes" ]; then
+      # 一次构建推两处，保证两个 registry 上的 digest 完全一致。
+      set -- "$@" -t "${DOCKERHUB_IMAGE}:${STAMP}-linux-${ARCH}"
+    fi
     for var in ${TOOL_VARS}; do
       val="$(version_value "${var}")"
       [ -n "${val}" ] || val="latest"
@@ -381,9 +425,9 @@ DIGEST_ARM64="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}-linux-arm64"
 info "合并 ${IMAGE}:${STAMP}"
 info "  amd64 ${DIGEST_AMD64}"
 info "  arm64 ${DIGEST_ARM64}"
-create_tag_with_retry "${IMAGE}:${STAMP}" \
+create_tag_both "${STAMP}" \
   "${IMAGE}@${DIGEST_AMD64}" "${IMAGE}@${DIGEST_ARM64}" \
-  || die "合并 ${IMAGE}:${STAMP} 失败"
+  || die "合并 ${STAMP} 失败（GHCR / Docker Hub）"
 
 INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
   --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
@@ -393,8 +437,8 @@ INDEX_DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${STAMP}" \
 for arch in amd64 arm64; do
   digest="$(manifest_digest_for "${IMAGE}:${STAMP}" "${arch}")"
   [ -n "${digest}" ] || die "未在 ${IMAGE}:${STAMP} 中找到 linux/${arch} 条目"
-  create_tag_with_retry "${IMAGE}:${STAMP}-linux-${arch}" "${IMAGE}@${digest}" \
-    || die "派生 ${STAMP}-linux-${arch} 失败"
+  create_tag_both "${STAMP}-linux-${arch}" "${IMAGE}@${digest}" \
+    || die "派生 ${STAMP}-linux-${arch} 失败（GHCR / Docker Hub）"
 done
 
 # ---------- 10. 冒烟测试（amd64） ----------
@@ -500,9 +544,17 @@ label_version="$(docker image inspect \
 
 # ---------- 11. 提升可变标签（冒烟通过后才动） ----------
 for tag in "${MINOR}" latest; do
-  create_tag_with_retry "${IMAGE}:${tag}" "${IMAGE}:${STAMP}" \
-    || die "提升 ${IMAGE}:${tag} 失败"
+  create_tag_both "${tag}" "${IMAGE}:${STAMP}" \
+    || die "提升 ${tag} 失败（GHCR / Docker Hub）"
 done
+
+if [ "${DOCKERHUB_ENABLED}" = "yes" ]; then
+  for tag in "${STAMP}" "${STAMP}-linux-amd64" "${STAMP}-linux-arm64" "${MINOR}" latest; do
+    docker buildx imagetools inspect "${DOCKERHUB_IMAGE}:${tag}" >/dev/null 2>&1 \
+      || die "Docker Hub ${DOCKERHUB_IMAGE}:${tag} 不可读，镜像同步失败"
+  done
+  info "Docker Hub 同步完成 ${DOCKERHUB_IMAGE}:${STAMP}（含 ${MINOR} / latest / 单架构标签）"
+fi
 
 # ---------- 12. 汇总元数据 ----------
 DIGEST_SHORT="$(printf '%s' "${INDEX_DIGEST#sha256:}" | cut -c1-12)"
@@ -573,6 +625,9 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     printf '| 体积 | amd64 %s / arm64 %s |\n' "${SIZE_AMD64}" "${SIZE_ARM64}"
     printf '| 工具 | `%s` |\n' "${TOOLS_SUMMARY% }"
     printf '| 基座 | `node:%s` `%s` |\n' "${BASE_REF}" "${BASE_DIGEST}"
+    if [ "${DOCKERHUB_ENABLED}" = "yes" ]; then
+      printf '| Docker Hub | `%s:%s` |\n' "${DOCKERHUB_IMAGE}" "${STAMP}"
+    fi
   } >>"${GITHUB_STEP_SUMMARY}"
 fi
 
